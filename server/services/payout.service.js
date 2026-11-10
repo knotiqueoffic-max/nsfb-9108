@@ -71,7 +71,11 @@ async function calcWorkerPayout(workerId, periodStart, periodEnd, tenantId = nul
  * Get payout summary for all active workers in a tenant over a period.
  */
 async function calcAllWorkerPayouts(periodStart, periodEnd, tenantId = null) {
-  const workersQuery = db('users').where('role', 'worker').where('is_active', true);
+  const workersQuery = db('users')
+    .whereIn('role', ['worker', 'crocheter'])
+    .where(function () {
+      this.where('is_active', true).orWhere('status', 'active').orWhereNull('status');
+    });
   if (tenantId) workersQuery.where('tenant_id', tenantId);
   const workers = await workersQuery;
 

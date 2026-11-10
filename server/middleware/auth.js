@@ -41,7 +41,10 @@ function generateToken(user) {
  */
 async function authenticate(req, res, next) {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  let token = authHeader && authHeader.split(' ')[1];
+  if (!token && req.query && req.query.token) {
+    token = req.query.token;
+  }
   if (!token) return res.status(401).json({ error: 'Access token required' });
 
   try {
@@ -189,7 +192,7 @@ function selfOrAdmin(req, res, next) {
 async function checkTenantLock(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   // Super admins and workers performing assigned work are never locked out by billing
-  if (req.user?.role === ROLES.SUPER_ADMIN || req.user?.role === ROLES.WORKER) return next();
+  if (req.user?.role === ROLES.SUPER_ADMIN || req.user?.role === ROLES.WORKER || req.user?.role === 'crocheter') return next();
 
   if (!req.tenant_id) {
     return res.status(400).json({ error: 'Organization context required' });

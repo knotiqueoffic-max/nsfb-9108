@@ -2,31 +2,62 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
-const UPLOADS_DIR = path.join(__dirname, '../../uploads');
+/**
+ * Resolve uploads directory supporting persistent disk mounts (e.g. Render /var/data),
+ * explicit environment overrides, or workspace local directories.
+ */
+function resolveUploadsDir() {
+  if (process.env.UPLOADS_DIR) {
+    return path.resolve(process.env.UPLOADS_DIR);
+  }
+  if (process.env.STORAGE_DIR) {
+    return path.resolve(process.env.STORAGE_DIR, 'uploads');
+  }
+
+  // Check workspace root uploads vs server uploads
+  const workspaceUploads = path.resolve(__dirname, '../../uploads');
+  const serverUploads = path.resolve(__dirname, '../uploads');
+
+  if (fs.existsSync(workspaceUploads)) return workspaceUploads;
+  if (fs.existsSync(serverUploads)) return serverUploads;
+  return workspaceUploads;
+}
+
+const UPLOADS_DIR = resolveUploadsDir();
 const PHOTOS_DIR = path.join(UPLOADS_DIR, 'photos');
 const CSVS_DIR = path.join(UPLOADS_DIR, 'csvs');
 const SUBMISSIONS_DIR = path.join(UPLOADS_DIR, 'submissions');
 
-// Ensure directories exist
+// Ensure all upload directories exist reliably
 [UPLOADS_DIR, PHOTOS_DIR, CSVS_DIR, SUBMISSIONS_DIR].forEach((dir) => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
 });
 
 // Product photo storage
 const photoStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, PHOTOS_DIR),
+  destination: (_req, _file, cb) => {
+    if (!fs.existsSync(PHOTOS_DIR)) fs.mkdirSync(PHOTOS_DIR, { recursive: true });
+    cb(null, PHOTOS_DIR);
+  },
   filename: (_req, file, cb) => {
     const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    cb(null, `${unique}${path.extname(file.originalname)}`);
+    const ext = (path.extname(file.originalname) || '').toLowerCase().replace(/[^a-z0-9.]/gi, '');
+    cb(null, `photo-${unique}${ext || '.jpg'}`);
   },
 });
 
 // CSV storage
 const csvStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, CSVS_DIR),
+  destination: (_req, _file, cb) => {
+    if (!fs.existsSync(CSVS_DIR)) fs.mkdirSync(CSVS_DIR, { recursive: true });
+    cb(null, CSVS_DIR);
+  },
   filename: (_req, file, cb) => {
     const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    cb(null, `${unique}${path.extname(file.originalname)}`);
+    const ext = (path.extname(file.originalname) || '').toLowerCase().replace(/[^a-z0-9.]/gi, '');
+    cb(null, `import-${unique}${ext || '.csv'}`);
   },
 });
 
@@ -40,6 +71,7 @@ const submissionStorage = multer.diskStorage({
   },
   filename: (_req, file, cb) => {
     const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    // Strict extension sanitization to prevent path traversal or malicious extensions
     const ext = (path.extname(file.originalname) || '').toLowerCase().replace(/[^a-z0-9.]/gi, '');
     cb(null, `submission-${unique}${ext || '.bin'}`);
   },
@@ -90,6 +122,7 @@ module.exports = {
   uploadPhoto,
   uploadCsv,
   uploadSubmissionMedia,
+  UPLOADS_DIR,
   PHOTOS_DIR,
   CSVS_DIR,
   SUBMISSIONS_DIR,

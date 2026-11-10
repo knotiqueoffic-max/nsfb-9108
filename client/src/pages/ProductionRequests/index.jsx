@@ -33,6 +33,14 @@ function Modal({ title, onClose, children, maxWidth = 'max-w-2xl' }) {
   );
 }
 
+function getMediaUrl(url) {
+  if (!url) return '';
+  const token = localStorage.getItem('knotique_token');
+  if (!token) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}token=${encodeURIComponent(token)}`;
+}
+
 const STATUS_BADGES = {
   draft:                { label: 'Draft', bg: 'bg-slate-100 text-slate-600 border-slate-200' },
   open:                 { label: 'Open for Bids', bg: 'bg-blue-100 text-blue-700 border-blue-200' },
@@ -699,7 +707,7 @@ export default function ProductionRequests() {
                         >
                           {m.file_type === 'video' ? (
                             <div className="relative w-full h-full flex items-center justify-center bg-slate-950">
-                              <video src={m.file_url} className="w-full h-full object-cover opacity-80" preload="metadata" />
+                              <video src={getMediaUrl(m.file_url)} className="w-full h-full object-cover opacity-80" preload="metadata" />
                               <div className="absolute inset-0 flex items-center justify-center">
                                 <span className="w-9 h-9 rounded-full bg-violet-600/90 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform text-sm">
                                   ▶
@@ -711,7 +719,7 @@ export default function ProductionRequests() {
                             </div>
                           ) : (
                             <img
-                              src={m.file_url}
+                              src={getMediaUrl(m.file_url)}
                               alt={m.original_name}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                             />
@@ -963,14 +971,14 @@ export default function ProductionRequests() {
             </button>
             {lightboxMedia.file_type === 'video' ? (
               <video
-                src={lightboxMedia.file_url}
+                src={getMediaUrl(lightboxMedia.file_url)}
                 controls
                 autoPlay
                 className="max-w-full max-h-[80vh] rounded-xl shadow-2xl bg-black"
               />
             ) : (
               <img
-                src={lightboxMedia.file_url}
+                src={getMediaUrl(lightboxMedia.file_url)}
                 alt={lightboxMedia.original_name}
                 className="max-w-full max-h-[80vh] object-contain rounded-xl shadow-2xl"
               />
@@ -1297,13 +1305,13 @@ export default function ProductionRequests() {
                                   >
                                     {m.file_type === 'video' ? (
                                       <div className="relative w-full h-full flex items-center justify-center">
-                                        <video src={m.file_url} className="w-full h-full object-cover opacity-80" />
+                                        <video src={getMediaUrl(m.file_url)} className="w-full h-full object-cover opacity-80" />
                                         <span className="absolute w-7 h-7 rounded-full bg-violet-600/90 text-white flex items-center justify-center text-xs">
                                           ▶
                                         </span>
                                       </div>
                                     ) : (
-                                      <img src={m.file_url} alt={m.original_name} className="w-full h-full object-cover" />
+                                      <img src={getMediaUrl(m.file_url)} alt={m.original_name} className="w-full h-full object-cover" />
                                     )}
                                   </div>
                                 ))}

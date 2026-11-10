@@ -18,6 +18,13 @@
   status = 200
   force = true
 
+# Reverse-proxy /uploads/* directly to backend to prevent SPA HTML fallback on media
+[[redirects]]
+  from = "/uploads/*"
+  to = "https://knotique-backend.onrender.com/uploads/:splat"
+  status = 200
+  force = true
+
 # Single Page Application (SPA) routing fallback for React Router
 [[redirects]]
   from = "/*"

@@ -1,3 +1,5 @@
+const path = require('path');
+const fs = require('fs');
 const router = require('express').Router();
 const { body, validationResult } = require('express-validator');
 const db = require('../db/database');
@@ -10,7 +12,7 @@ const {
   canCreateProductionRequest,
 } = require('../constants/roles');
 const { logAuditEvent } = require('../services/audit.service');
-const { uploadSubmissionMedia } = require('../middleware/upload');
+const { uploadSubmissionMedia, SUBMISSIONS_DIR } = require('../middleware/upload');
 
 router.use(authenticate);
 router.use((req, res, next) => {
@@ -418,6 +420,66 @@ router.get('/approvals/queue', async (req, res) => {
   res.json({ queue });
 });
 
+// ─── 2.6 GET /api/production-requests/submissions/media/:filename — Protected Proof-of-Work Media Stream ──
+router.get('/submissions/media/:filename', async (req, res) => {
+  const safeFilename = path.basename(req.params.filename);
+  if (!safeFilename || safeFilename.includes('..')) {
+    return res.status(400).json({ error: 'Invalid filename' });
+  }
+
+  // Look up media record and its parent submission & request
+  const media = await db('production_submission_media as psm')
+    .join('production_submissions as ps', 'psm.submission_id', 'ps.id')
+    .join('production_requests as pr', 'ps.production_request_id', 'pr.id')
+    .where(function () {
+      this.where('psm.file_url', 'like', `%${safeFilename}`)
+        .orWhere('psm.original_name', safeFilename);
+    })
+    .select(
+      'psm.*',
+      'ps.worker_id',
+      'ps.tenant_id as submission_tenant_id',
+      'pr.tenant_id as request_tenant_id',
+      'pr.awarded_to_type',
+      'pr.awarded_to_id'
+    )
+    .first();
+
+  if (!media) {
+    return res.status(404).json({ error: 'Media record not found in system' });
+  }
+
+  // Authorization check:
+  // 1. Super admin
+  // 2. The worker who uploaded this submission (ps.worker_id === req.user.id)
+  // 3. The awarded crocheter for the request
+  // 4. Authorized manager of the issuing tenant (pr.tenant_id === req.tenant_id)
+  const isSuperAdmin = req.user.role === ROLES.SUPER_ADMIN;
+  const isWorkerUploader = media.worker_id === req.user.id;
+  const isAwardee =
+    (media.awarded_to_type === 'user' && (media.awarded_to_id === req.user.id || String(media.awarded_to_id) === String(req.user.id))) ||
+    (media.awarded_to_type === 'tenant' && (media.awarded_to_id === req.tenant_id || String(media.awarded_to_id) === String(req.tenant_id)));
+  const isIssuerManager =
+    media.request_tenant_id === req.tenant_id &&
+    [ROLES.OWNER, ROLES.ADMIN, ROLES.VENDOR, ROLES.SUBVENDOR].includes(req.user.role);
+
+  if (!isSuperAdmin && !isWorkerUploader && !isAwardee && !isIssuerManager) {
+    return res.status(403).json({ error: 'Access denied: You are not authorized to view this proof of work media' });
+  }
+
+  const filePath = path.join(SUBMISSIONS_DIR, safeFilename);
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Media file does not exist on storage' });
+  }
+
+  res.setHeader('Content-Type', media.mime_type || (media.file_type === 'video' ? 'video/mp4' : 'image/jpeg'));
+  res.setHeader('Content-Disposition', `inline; filename="${media.original_name || safeFilename}"`);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  fs.createReadStream(filePath).pipe(res);
+});
+
 // ─── 3. GET /api/production-requests/:id — Single request details ──────────────
 router.get('/:id', async (req, res) => {
   const request = await db('production_requests as pr')
@@ -815,6 +877,49 @@ router.post('/:id/respond-award', [
       updated_at: db.fn.now(),
     });
 
+    // ── Connect Accepted Request to Production / History & Payouts ───────
+    // Check if a production entry already exists for this request (idempotency)
+    const existingEntry = await db('production_entries')
+      .where('production_request_id', request.id)
+      .first();
+
+    if (!existingEntry) {
+      const awardedBid = await db('production_bids')
+        .where('id', request.awarded_bid_id)
+        .first();
+
+      // Determine agreed unit labor rate
+      let unitRate = 0;
+      if (awardedBid && parseFloat(awardedBid.proposed_price) > 0) {
+        unitRate = parseFloat(awardedBid.proposed_price);
+      } else if (request.target_price && parseFloat(request.target_price) > 0) {
+        unitRate = parseFloat(request.target_price);
+      } else if (request.product_id) {
+        const prod = await db('products').where('id', request.product_id).first();
+        unitRate = prod?.labor_cost_per_unit ? parseFloat(prod.labor_cost_per_unit) : 0;
+      }
+
+      const totalLabor = parseFloat((unitRate * request.quantity).toFixed(2));
+      const workerId = req.user.id;
+
+      await db('production_entries').insert({
+        tenant_id:             request.tenant_id,
+        worker_id:             workerId,
+        product_id:            request.product_id || null,
+        production_request_id: request.id,
+        quantity:              request.quantity,
+        defect_count:          0,
+        production_date:       new Date().toISOString().split('T')[0],
+        notes:                 request.notes ? `Request ${request.request_code}: ${request.notes}` : `Production Request ${request.request_code}`,
+        labor_cost:            totalLabor,
+        hours_worked:          null,
+        status:                'ordered',
+        is_paid:               false,
+        paid_at:               null,
+        created_at:            db.fn.now(),
+      });
+    }
+
     await logAuditEvent({
       tenant_id: req.tenant_id,
       user_id: req.user.id,
@@ -824,7 +929,7 @@ router.post('/:id/respond-award', [
       ip_address: req.ip,
     });
 
-    return res.json({ message: 'Award accepted! You can now start production and report progress.' });
+    return res.json({ message: 'Award accepted! You can now start production and track progress in Production History.' });
   }
 
   // action === 'decline'
@@ -1094,7 +1199,7 @@ router.post(
       const isVideo = (file.mimetype || '').startsWith('video/');
       return {
         submission_id: submissionId,
-        file_url: `/uploads/submissions/${file.filename}`,
+        file_url: `/api/production-requests/submissions/media/${file.filename}`,
         file_type: isVideo ? 'video' : 'image',
         mime_type: file.mimetype || (isVideo ? 'video/mp4' : 'image/jpeg'),
         original_name: file.originalname || file.filename,

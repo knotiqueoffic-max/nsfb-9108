@@ -34,8 +34,15 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// ─── Static: uploaded files (product photos) ─────────────────────────────────
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+// ─── Static: uploaded product photos (public catalog assets) ───────────────────
+const { PHOTOS_DIR } = require('./middleware/upload');
+app.use('/uploads/photos', express.static(PHOTOS_DIR));
+
+// Legacy & direct submissions media route — redirect to authenticated API stream
+app.get('/uploads/submissions/:filename', (req, res) => {
+  const tokenQuery = req.query.token ? `?token=${encodeURIComponent(req.query.token)}` : '';
+  res.redirect(307, `/api/production-requests/submissions/media/${req.params.filename}${tokenQuery}`);
+});
 
 // ─── API Routes ───────────────────────────────────────────────────────────────
 // Auth (public signup + login; no tenant lock applied here)

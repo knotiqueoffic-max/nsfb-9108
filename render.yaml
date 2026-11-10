@@ -7,6 +7,10 @@ services:
     rootDir: server
     buildCommand: npm install && npm run migrate
     startCommand: npm start
+    disk:
+      name: knotique-storage
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
@@ -16,3 +20,9 @@ services:
         value: https://*.netlify.app
       - key: JWT_SECRET
         generateValue: true
+      - key: STORAGE_DIR
+        value: /var/data
+      - key: UPLOADS_DIR
+        value: /var/data/uploads
+      - key: DB_PATH
+        value: /var/data/knotique.db
