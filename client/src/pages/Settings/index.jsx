@@ -4,16 +4,18 @@ import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import api from '../../api/index.js';
 import { useAuthStore } from '../../store/auth';
+import { PageHeader, Spinner, ModalShell } from '../../components/UI/Primitives';
+import {
+  IconPlus,
+  IconTrash,
+  IconDownload,
+  IconShield,
+  IconLock,
+  IconAlert,
+  IconCheck,
+} from '../../components/UI/Icons';
 
 const PLATFORMS = ['flipkart', 'meesho', 'myntra', 'etsy', 'amazon'];
-
-function Spinner() {
-  return (
-    <div className="flex items-center justify-center py-10">
-      <div className="w-7 h-7 border-4 border-violet-200 border-t-violet-600 rounded-full animate-spin" />
-    </div>
-  );
-}
 
 function Modal({ title, onClose, children }) {
   useEffect(() => {
@@ -22,15 +24,9 @@ function Modal({ title, onClose, children }) {
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-6 border-b border-slate-100">
-          <h3 className="font-semibold text-slate-800 text-lg">{title}</h3>
-          <button onClick={onClose} className="btn-ghost btn-sm w-8 h-8 p-0 flex items-center justify-center">✕</button>
-        </div>
-        <div className="p-6">{children}</div>
-      </div>
-    </div>
+    <ModalShell title={title} onClose={onClose} maxWidth="max-w-lg">
+      {children}
+    </ModalShell>
   );
 }
 
@@ -61,11 +57,11 @@ function PlatformCommissions({ settings }) {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="font-semibold text-slate-800">Platform Commissions</h2>
-          <p className="text-slate-400 text-xs mt-0.5">Used for profit margin calculations</p>
+          <h2 className="section-title">Platform Commissions</h2>
+          <p className="text-[#7A827D] text-xs mt-0.5">Used for marketplace profit margin calculations</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
         {PLATFORMS.map(p => (
           <div key={p}>
             <label className="label capitalize flex items-center gap-2">
@@ -73,16 +69,16 @@ function PlatformCommissions({ settings }) {
             </label>
             <div className="relative">
               <input type="number" step="0.1" min="0" max="100"
-                className="input pr-7"
+                className="input pr-8 tabular-nums"
                 value={commissions[p]}
                 onChange={e => setCommissions(prev => ({ ...prev, [p]: parseFloat(e.target.value) || 0 }))} />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">%</span>
+              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#7A827D] text-xs">%</span>
             </div>
           </div>
         ))}
       </div>
-      <button onClick={() => mutation.mutate()} disabled={mutation.isPending} className="btn-primary">
-        {mutation.isPending ? 'Saving…' : '💾 Save Commissions'}
+      <button onClick={() => mutation.mutate()} disabled={mutation.isPending} className="btn-primary btn-sm">
+        {mutation.isPending ? 'Saving…' : 'Save Commissions'}
       </button>
     </div>
   );
@@ -109,39 +105,39 @@ function BusinessSettings({ settings }) {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="font-semibold text-slate-800">Business Settings</h2>
-          <p className="text-slate-400 text-xs mt-0.5">General business configuration</p>
+          <h2 className="section-title">Business Settings</h2>
+          <p className="text-[#7A827D] text-xs mt-0.5">General business configuration and labor baselines</p>
         </div>
       </div>
       <form onSubmit={handleSubmit(d => mutation.mutate({
         business_name: d.business_name,
         default_profit_margin_pct: Number(d.default_profit_margin_pct),
         labor_cost_per_minute: Number(d.labor_cost_per_minute),
-      }))} className="space-y-4">
+      }))} className="space-y-4 max-w-2xl">
         <div>
           <label className="label">Business Name</label>
           <input className="input" placeholder="Knotique Creations" {...register('business_name')} />
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="label">Default Profit Margin (%)</label>
             <div className="relative">
-              <input type="number" step="0.5" min="0" max="100" className="input pr-7"
+              <input type="number" step="0.5" min="0" max="100" className="input pr-8 tabular-nums"
                 {...register('default_profit_margin_pct', { valueAsNumber: true })} />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">%</span>
+              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#7A827D] text-xs">%</span>
             </div>
           </div>
           <div>
             <label className="label">Labor Cost / Minute (₹)</label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₹</span>
-              <input type="number" step="0.01" min="0" className="input pl-7"
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A827D] text-xs">₹</span>
+              <input type="number" step="0.01" min="0" className="input pl-8 tabular-nums"
                 {...register('labor_cost_per_minute', { valueAsNumber: true })} />
             </div>
           </div>
         </div>
-        <button type="submit" disabled={mutation.isPending} className="btn-primary">
-          {mutation.isPending ? 'Saving…' : '💾 Save Settings'}
+        <button type="submit" disabled={mutation.isPending} className="btn-primary btn-sm">
+          {mutation.isPending ? 'Saving…' : 'Save Settings'}
         </button>
       </form>
     </div>
@@ -171,19 +167,19 @@ function AddUserModal({ onClose }) {
       <form onSubmit={handleSubmit(d => mutation.mutate({ ...d, wage_rate: Number(d.wage_rate) }))} className="space-y-4">
         <div>
           <label className="label">Full Name *</label>
-          <input className={`input ${errors.name ? 'border-rose-400' : ''}`}
+          <input className={`input ${errors.name ? 'border-[#D97757]' : ''}`}
             {...register('name', { required: 'Name is required' })} />
         </div>
         <div>
           <label className="label">Email *</label>
-          <input type="email" className={`input ${errors.email ? 'border-rose-400' : ''}`}
+          <input type="email" className={`input ${errors.email ? 'border-[#D97757]' : ''}`}
             {...register('email', { required: 'Email is required' })} />
         </div>
         <div>
           <label className="label">Password *</label>
-          <input type="password" className={`input ${errors.password ? 'border-rose-400' : ''}`}
+          <input type="password" className={`input ${errors.password ? 'border-[#D97757]' : ''}`}
             {...register('password', { required: 'Password is required', minLength: { value: 6, message: 'Min 6 chars' } })} />
-          {errors.password && <p className="text-rose-500 text-xs mt-1">{errors.password.message}</p>}
+          {errors.password && <p className="text-[#D97757] text-xs mt-1">{errors.password.message}</p>}
         </div>
         <div>
           <label className="label">Role *</label>
@@ -204,11 +200,11 @@ function AddUserModal({ onClose }) {
             </div>
             <div>
               <label className="label">Wage Rate (₹)</label>
-              <input type="number" step="0.01" className="input" {...register('wage_rate', { valueAsNumber: true, min: 0 })} />
+              <input type="number" step="0.01" className="input tabular-nums" {...register('wage_rate', { valueAsNumber: true, min: 0 })} />
             </div>
           </div>
         )}
-        <div className="flex gap-3 pt-2">
+        <div className="flex gap-3 pt-3 border-t border-[#E9E5DB]">
           <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancel</button>
           <button type="submit" disabled={mutation.isPending} className="btn-primary flex-1">
             {mutation.isPending ? 'Creating…' : 'Create User'}
@@ -243,10 +239,12 @@ function UserManagement() {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="font-semibold text-slate-800">User Management</h2>
-          <p className="text-slate-400 text-xs mt-0.5">All system users</p>
+          <h2 className="section-title">User Management</h2>
+          <p className="text-[#7A827D] text-xs mt-0.5">All workspace users and role assignments</p>
         </div>
-        <button onClick={() => setAddModal(true)} className="btn-primary btn-sm">+ Add User</button>
+        <button onClick={() => setAddModal(true)} className="btn-primary btn-sm">
+          <IconPlus className="w-3.5 h-3.5" /> Add User
+        </button>
       </div>
       {isLoading ? <Spinner /> : (
         <div className="table-wrapper">
@@ -256,15 +254,26 @@ function UserManagement() {
             </thead>
             <tbody>
               {workers.length === 0
-                ? <tr><td colSpan={6} className="text-center text-slate-400 py-6">No users yet.</td></tr>
+                ? <tr><td colSpan={6} className="text-center text-[#7A827D] py-8">No users yet.</td></tr>
                 : workers.map(w => (
                   <tr key={w.id}>
-                    <td className="font-medium">{w.name}</td>
-                    <td className="text-slate-500">{w.email}</td>
-                    <td><span className={`badge ${w.role === 'admin' ? 'bg-violet-50 text-violet-700' : 'bg-slate-100 text-slate-600'}`}>{w.role}</span></td>
-                    <td className="text-slate-500 capitalize">{w.wage_mode?.replace('_', ' ') ?? '—'}</td>
+                    <td className="font-medium text-[#26332F]">{w.name}</td>
+                    <td className="text-[#7A827D] text-xs">{w.email}</td>
                     <td>
-                      <span className={`badge ${w.status !== 'inactive' ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}`}>
+                      <span className={`badge capitalize ${
+                        w.role === 'admin'
+                          ? 'bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/30'
+                          : 'bg-[#F7F6F1] text-[#26332F] border border-[#E9E5DB]'
+                      }`}>{w.role}</span>
+                    </td>
+                    <td className="text-[#7A827D] capitalize text-xs">{w.wage_mode?.replace('_', ' ') ?? '—'}</td>
+                    <td>
+                      <span className={`badge ${
+                        w.status !== 'inactive'
+                          ? 'bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/30'
+                          : 'bg-[#F7F6F1] text-[#7A827D] border border-[#E9E5DB]'
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${w.status !== 'inactive' ? 'bg-[#193C32]' : 'bg-[#7A827D]'}`} />
                         {w.status !== 'inactive' ? 'Active' : 'Inactive'}
                       </span>
                     </td>
@@ -277,10 +286,10 @@ function UserManagement() {
                             }
                           }}
                           disabled={deleteUserMutation.isPending}
-                          className="btn-ghost btn-sm text-xs py-1 px-2 text-rose-600 hover:bg-rose-50"
+                          className="btn-ghost btn-sm text-xs py-1 px-2 text-[#9E4A30] hover:bg-[#FDF4F0]"
                           title="Delete User"
                         >
-                          🗑️ Delete
+                          <IconTrash className="w-3.5 h-3.5" /> Delete
                         </button>
                       )}
                     </td>
@@ -308,33 +317,34 @@ function ChangePassword() {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="font-semibold text-slate-800">Change Password</h2>
-          <p className="text-slate-400 text-xs mt-0.5">Update your login credentials</p>
+          <h2 className="section-title">Change Password</h2>
+          <p className="text-[#7A827D] text-xs mt-0.5">Update your login credentials</p>
         </div>
       </div>
       <form onSubmit={handleSubmit(d => mutation.mutate(d))} className="space-y-4 max-w-md">
         <div>
           <label className="label">Current Password *</label>
-          <input type="password" className={`input ${errors.current_password ? 'border-rose-400' : ''}`}
+          <input type="password" className={`input ${errors.current_password ? 'border-[#D97757]' : ''}`}
             {...register('current_password', { required: 'Required' })} />
         </div>
         <div>
           <label className="label">New Password *</label>
-          <input type="password" className={`input ${errors.new_password ? 'border-rose-400' : ''}`}
+          <input type="password" className={`input ${errors.new_password ? 'border-[#D97757]' : ''}`}
             {...register('new_password', { required: 'Required', minLength: { value: 6, message: 'Min 6 chars' } })} />
-          {errors.new_password && <p className="text-rose-500 text-xs mt-1">{errors.new_password.message}</p>}
+          {errors.new_password && <p className="text-[#D97757] text-xs mt-1">{errors.new_password.message}</p>}
         </div>
         <div>
           <label className="label">Confirm New Password *</label>
-          <input type="password" className={`input ${errors.confirm_password ? 'border-rose-400' : ''}`}
+          <input type="password" className={`input ${errors.confirm_password ? 'border-[#D97757]' : ''}`}
             {...register('confirm_password', {
               required: 'Required',
               validate: v => v === newPwd || 'Passwords do not match',
             })} />
-          {errors.confirm_password && <p className="text-rose-500 text-xs mt-1">{errors.confirm_password.message}</p>}
+          {errors.confirm_password && <p className="text-[#D97757] text-xs mt-1">{errors.confirm_password.message}</p>}
         </div>
-        <button type="submit" disabled={mutation.isPending} className="btn-primary">
-          {mutation.isPending ? 'Changing…' : '🔒 Change Password'}
+        <button type="submit" disabled={mutation.isPending} className="btn-primary btn-sm">
+          <IconLock className="w-3.5 h-3.5" />
+          {mutation.isPending ? 'Changing…' : 'Change Password'}
         </button>
       </form>
     </div>
@@ -345,10 +355,9 @@ function ChangePassword() {
 function DatabaseBackup() {
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [actionFile, setActionFile] = useState(null); // track restoring/deleting filename
+  const [actionFile, setActionFile] = useState(null);
   const qc = useQueryClient();
 
-  // Query backup status & snapshot history
   const { data: backupData, isLoading, refetch } = useQuery({
     queryKey: ['backupStatus'],
     queryFn: () => api.get('/settings/backups').then(r => r.data),
@@ -369,7 +378,6 @@ function DatabaseBackup() {
     }
   }, [backupData]);
 
-  // Mutation to save backup preferences
   const prefMutation = useMutation({
     mutationFn: (data) => api.put('/settings', data).then(r => r.data),
     onSuccess: () => {
@@ -380,7 +388,6 @@ function DatabaseBackup() {
     onError: (e) => toast.error(e?.response?.data?.error || 'Failed to update backup settings.'),
   });
 
-  // Run instant manual backup
   const handleRunBackup = async () => {
     setCreating(true);
     try {
@@ -394,7 +401,6 @@ function DatabaseBackup() {
     }
   };
 
-  // Download specific backup snapshot
   const handleDownload = async (filename) => {
     try {
       const res = await api.get(`/settings/backups/download/${encodeURIComponent(filename)}`, { responseType: 'blob' });
@@ -412,7 +418,6 @@ function DatabaseBackup() {
     }
   };
 
-  // Restore database from snapshot
   const handleRestore = async (filename) => {
     if (!window.confirm(`⚠️ Are you sure you want to restore database from '${filename}'?\n\nA safety snapshot of the current state will be saved automatically before replacing.`)) {
       return;
@@ -430,7 +435,6 @@ function DatabaseBackup() {
     }
   };
 
-  // Delete backup snapshot
   const handleDelete = async (filename) => {
     if (!window.confirm(`Delete backup '${filename}' permanently?`)) return;
     setActionFile(filename);
@@ -457,7 +461,7 @@ function DatabaseBackup() {
       await api.post('/settings/reset-database');
       qc.invalidateQueries();
       refetch();
-      toast.success('🧹 Database wiped clean! Zero entries remain.');
+      toast.success('Database wiped clean! Zero entries remain.');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Failed to reset database.');
     } finally {
@@ -474,24 +478,25 @@ function DatabaseBackup() {
 
   return (
     <div className="card space-y-6">
-      <div className="card-header">
+      <div className="card-header mb-0">
         <div>
-          <h2 className="font-semibold text-slate-800 flex items-center gap-2">
-            🛡️ Auto Daily Backup & Data Security
+          <h2 className="section-title flex items-center gap-2">
+            <IconShield className="w-4 h-4 text-[#193C32]" />
+            Auto Daily Backup & Data Security
           </h2>
-          <p className="text-slate-400 text-xs mt-0.5">Automated database protection & snapshot management</p>
+          <p className="text-[#7A827D] text-xs mt-0.5">Automated database protection & snapshot management</p>
         </div>
         <button
           onClick={handleRunBackup}
           disabled={creating}
-          className="btn-primary btn-sm flex items-center gap-1.5 shrink-0"
+          className="btn-primary btn-sm shrink-0"
         >
-          {creating ? 'Creating…' : '⚡ Instant Backup Now'}
+          {creating ? 'Creating…' : 'Instant Backup Now'}
         </button>
       </div>
 
       {/* Auto Backup Configuration Bar */}
-      <div className="p-4 bg-gradient-to-r from-violet-50 via-purple-50 to-indigo-50 rounded-xl border border-violet-100 space-y-3">
+      <div className="p-4 sm:p-5 bg-[#F3F7F3] rounded-xl border border-[#DCE8DC] space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <label className="relative inline-flex items-center cursor-pointer">
@@ -501,19 +506,19 @@ function DatabaseBackup() {
                 checked={autoEnabled}
                 onChange={(e) => setAutoEnabled(e.target.checked)}
               />
-              <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-violet-600"></div>
+              <div className="w-11 h-6 bg-[#D5D0C4] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-[#E9E5DB] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#193C32]"></div>
             </label>
             <div>
-              <span className="text-sm font-semibold text-slate-800">Automated Daily Backups</span>
-              <p className="text-xs text-slate-500">Automatically creates daily snapshots every 24 hours</p>
+              <span className="text-sm font-semibold text-[#26332F]">Automated Daily Backups</span>
+              <p className="text-xs text-[#7A827D]">Automatically creates daily snapshots every 24 hours</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-600 font-medium">Keep for:</span>
+              <span className="text-xs text-[#7A827D] font-medium">Keep for:</span>
               <select
-                className="select text-xs py-1.5 px-2.5 bg-white border-slate-200"
+                className="select-sm w-28 bg-white"
                 value={retentionDays}
                 onChange={(e) => setRetentionDays(Number(e.target.value))}
               >
@@ -534,10 +539,9 @@ function DatabaseBackup() {
           </div>
         </div>
 
-        {/* Status Indicator */}
-        <div className="flex flex-wrap items-center justify-between pt-2 border-t border-violet-100 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#DCE8DC] text-xs text-[#475E4B]">
           <div className="flex items-center gap-2">
-            <span className={`inline-block w-2 h-2 rounded-full ${autoEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
+            <span className={`inline-block w-2 h-2 rounded-full ${autoEnabled ? 'bg-[#193C32]' : 'bg-[#7A827D]'}`}></span>
             <span>Status: <strong>{autoEnabled ? 'Active (Scheduled Daily)' : 'Paused'}</strong></span>
           </div>
           <div>
@@ -548,13 +552,15 @@ function DatabaseBackup() {
 
       {/* Snapshots Table */}
       <div>
-        <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Available Backup Snapshots ({backups.length})</h3>
+        <h3 className="text-xs font-semibold text-[#7A827D] uppercase tracking-wider mb-2.5">
+          Available Backup Snapshots ({backups.length})
+        </h3>
         {isLoading ? <Spinner /> : backups.length === 0 ? (
-          <div className="text-center py-6 bg-slate-50 rounded-xl text-slate-400 text-xs">
-            No backup snapshots stored on server yet. Click <strong>⚡ Instant Backup Now</strong> above to create one.
+          <div className="text-center py-8 bg-[#FAF9F5] border border-[#E9E5DB] rounded-xl text-[#7A827D] text-xs">
+            No backup snapshots stored on server yet. Click <strong>Instant Backup Now</strong> above to create one.
           </div>
         ) : (
-          <div className="table-wrapper max-h-64 overflow-y-auto border border-slate-100 rounded-xl">
+          <div className="table-wrapper max-h-64 overflow-y-auto">
             <table>
               <thead>
                 <tr>
@@ -568,43 +574,49 @@ function DatabaseBackup() {
               <tbody>
                 {backups.map((b) => (
                   <tr key={b.filename}>
-                    <td className="font-mono text-xs text-slate-800 font-medium">
+                    <td className="font-mono text-xs text-[#26332F] font-medium">
                       {b.filename}
                     </td>
                     <td>
-                      <span className={`badge text-[11px] ${b.is_auto ? 'bg-indigo-50 text-indigo-700 border border-indigo-100' : b.filename.includes('safety') ? 'bg-amber-50 text-amber-700 border border-amber-100' : 'bg-purple-50 text-purple-700 border border-purple-100'}`}>
-                        {b.is_auto ? '🤖 Daily Auto' : b.filename.includes('safety') ? '🛡️ Safety' : '👤 Manual'}
+                      <span className={`badge text-[11px] ${
+                        b.is_auto
+                          ? 'bg-[#EEF3F0] text-[#193C32] border border-[#78947D]/30'
+                          : b.filename.includes('safety')
+                          ? 'bg-[#FBF6EF] text-[#8F6230] border border-[#C99558]/35'
+                          : 'bg-[#F7F6F1] text-[#26332F] border border-[#E9E5DB]'
+                      }`}>
+                        {b.is_auto ? 'Daily Auto' : b.filename.includes('safety') ? 'Safety' : 'Manual'}
                       </span>
                     </td>
-                    <td className="text-xs text-slate-500">
+                    <td className="text-xs text-[#7A827D]">
                       {new Date(b.created_at).toLocaleString()}
                     </td>
-                    <td className="text-xs text-slate-500 font-mono">
+                    <td className="text-xs text-[#7A827D] font-mono tabular-nums">
                       {formatSize(b.size)}
                     </td>
-                    <td className="text-right space-x-1">
+                    <td className="text-right space-x-1 whitespace-nowrap">
                       <button
                         onClick={() => handleDownload(b.filename)}
                         title="Download backup file"
-                        className="btn-ghost btn-sm text-xs py-1 px-2 text-violet-600 hover:bg-violet-50"
+                        className="btn-ghost btn-sm text-xs py-1 px-2 text-[#193C32]"
                       >
-                        ⬇️ Download
+                        <IconDownload className="w-3.5 h-3.5" /> Download
                       </button>
                       <button
                         onClick={() => handleRestore(b.filename)}
                         disabled={actionFile === b.filename}
                         title="Restore database from this snapshot"
-                        className="btn-ghost btn-sm text-xs py-1 px-2 text-amber-600 hover:bg-amber-50"
+                        className="btn-ghost btn-sm text-xs py-1 px-2 text-[#8F6230] hover:bg-[#FBF6EF]"
                       >
-                        {actionFile === b.filename ? 'Restoring…' : '🔄 Restore'}
+                        {actionFile === b.filename ? 'Restoring…' : 'Restore'}
                       </button>
                       <button
                         onClick={() => handleDelete(b.filename)}
                         disabled={actionFile === b.filename}
                         title="Delete snapshot file"
-                        className="btn-ghost btn-sm text-xs py-1 px-2 text-rose-600 hover:bg-rose-50"
+                        className="btn-ghost btn-sm text-xs py-1 px-2 text-[#9E4A30] hover:bg-[#FDF4F0]"
                       >
-                        🗑️ Delete
+                        Delete
                       </button>
                     </td>
                   </tr>
@@ -616,14 +628,16 @@ function DatabaseBackup() {
       </div>
 
       {/* Manual Database Reset Section */}
-      <div className="flex items-center gap-4 p-4 bg-rose-50 rounded-xl border border-rose-100">
-        <span className="text-3xl">🧹</span>
-        <div className="flex-1">
-          <p className="text-sm font-medium text-rose-900">Manual Database Reset (Clear All Business Entries)</p>
-          <p className="text-xs text-rose-700">Wipe products, orders, and logs to start clean. (Will never run automatically)</p>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 bg-[#FDF4F0] rounded-xl border border-[#F2CFC2]">
+        <div className="w-10 h-10 rounded-xl bg-white border border-[#F2CFC2] text-[#9E4A30] flex items-center justify-center shrink-0">
+          <IconAlert className="w-5 h-5" />
         </div>
-        <button onClick={handleManualReset} disabled={resetting} className="btn-danger shrink-0">
-          {resetting ? 'Resetting…' : '⚠️ Reset Database'}
+        <div className="flex-1">
+          <p className="text-sm font-semibold text-[#9E4A30]">Manual Database Reset (Clear All Business Entries)</p>
+          <p className="text-xs text-[#9E4A30]/80 mt-0.5">Wipe products, orders, and logs to start clean. (Will never run automatically)</p>
+        </div>
+        <button onClick={handleManualReset} disabled={resetting} className="btn-danger btn-sm shrink-0">
+          {resetting ? 'Resetting…' : 'Reset Database'}
         </button>
       </div>
     </div>
@@ -643,8 +657,8 @@ function ConnectorStatus() {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="font-semibold text-slate-800">Platform API Connections</h2>
-          <p className="text-slate-400 text-xs mt-0.5">Status of marketplace integrations</p>
+          <h2 className="section-title">Platform API Connections</h2>
+          <p className="text-[#7A827D] text-xs mt-0.5">Status of marketplace integrations</p>
         </div>
       </div>
       {isLoading ? <Spinner /> : (
@@ -654,19 +668,25 @@ function ConnectorStatus() {
             const connected = status?.connected ?? false;
             return (
               <div key={p} className={`flex items-center gap-4 p-4 rounded-xl border
-                ${connected ? 'bg-emerald-50 border-emerald-100' : 'bg-slate-50 border-slate-100'}`}>
-                <span className={`badge platform-${p} text-sm`}>{p.charAt(0).toUpperCase() + p.slice(1)}</span>
+                ${connected ? 'bg-[#F3F7F3] border-[#DCE8DC]' : 'bg-[#FAF9F5] border-[#E9E5DB]'}`}>
+                <span className={`badge platform-${p}`}>{p.charAt(0).toUpperCase() + p.slice(1)}</span>
                 <div className="flex-1">
-                  <p className={`text-sm font-medium ${connected ? 'text-emerald-700' : 'text-slate-500'}`}>
-                    {connected ? '✅ Connected' : '⚠️ Not configured'}
+                  <p className={`text-sm font-medium flex items-center gap-1.5 ${connected ? 'text-[#193C32]' : 'text-[#7A827D]'}`}>
+                    {connected ? (
+                      <>
+                        <IconCheck className="w-4 h-4" /> Connected
+                      </>
+                    ) : (
+                      'Not configured'
+                    )}
                   </p>
                   {!connected && (
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Add <code className="bg-slate-200 px-1 rounded text-xs">{p.toUpperCase()}_API_KEY</code> to your server .env file
+                    <p className="text-xs text-[#7A827D] mt-0.5">
+                      Add <code className="bg-white border border-[#E9E5DB] px-1.5 py-0.5 rounded text-[11px] font-mono">{p.toUpperCase()}_API_KEY</code> to your server .env file
                     </p>
                   )}
                   {status?.last_sync && (
-                    <p className="text-xs text-slate-400 mt-0.5">Last sync: {status.last_sync}</p>
+                    <p className="text-xs text-[#7A827D] mt-0.5">Last sync: {status.last_sync}</p>
                   )}
                 </div>
               </div>
@@ -674,11 +694,11 @@ function ConnectorStatus() {
           })}
         </div>
       )}
-      <div className="mt-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
-        <p className="text-xs font-medium text-slate-700 mb-2">📋 To connect a platform:</p>
-        <ol className="text-xs text-slate-500 space-y-1 list-decimal list-inside">
-          <li>Open your server <code className="bg-slate-200 px-1 rounded">.env</code> file</li>
-          <li>Add the API key for the platform (e.g. <code className="bg-slate-200 px-1 rounded">FLIPKART_API_KEY=your_key_here</code>)</li>
+      <div className="mt-5 p-4 bg-[#FAF9F5] rounded-xl border border-[#E9E5DB]">
+        <p className="text-xs font-semibold text-[#26332F] mb-2">To connect a platform:</p>
+        <ol className="text-xs text-[#7A827D] space-y-1 list-decimal list-inside">
+          <li>Open your server <code className="bg-white border border-[#E9E5DB] px-1.5 py-0.5 rounded font-mono">.env</code> file</li>
+          <li>Add the API key for the platform (e.g. <code className="bg-white border border-[#E9E5DB] px-1.5 py-0.5 rounded font-mono">FLIPKART_API_KEY=your_key_here</code>)</li>
           <li>Restart the server</li>
         </ol>
       </div>
@@ -715,20 +735,21 @@ function DangerZone() {
   };
 
   return (
-    <div className="card border-rose-200 bg-rose-50/20">
-      <div className="card-header border-rose-100">
+    <div className="card border-[#F2CFC2] bg-[#FDF4F0]/40">
+      <div className="card-header">
         <div>
-          <h2 className="font-semibold text-rose-800 flex items-center gap-2">
-            <span>⚠️ Danger Zone</span>
+          <h2 className="section-title text-[#9E4A30] flex items-center gap-2">
+            <IconAlert className="w-4 h-4 text-[#D97757]" />
+            <span>Danger Zone</span>
           </h2>
-          <p className="text-slate-500 text-xs mt-0.5">Irreversible actions for your user account</p>
+          <p className="text-[#7A827D] text-xs mt-0.5">Irreversible actions for your user account</p>
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-white border border-rose-100">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-white border border-[#F2CFC2]">
         <div>
-          <h3 className="text-sm font-semibold text-slate-800">Delete Account</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h3 className="text-sm font-semibold text-[#26332F]">Delete Account</h3>
+          <p className="text-xs text-[#7A827D] mt-0.5">
             Permanently delete your user profile and login credentials. Financial and production records will preserve historical anonymity.
           </p>
         </div>
@@ -739,28 +760,28 @@ function DangerZone() {
             setPassword('');
             setShowModal(true);
           }}
-          className="btn-danger shrink-0 text-xs py-2 px-4"
+          className="btn-danger btn-sm shrink-0"
         >
-          🗑️ Delete My Account
+          <IconTrash className="w-3.5 h-3.5" /> Delete My Account
         </button>
       </div>
 
       {showModal && (
         <Modal title="Delete Account Permanently" onClose={() => setShowModal(false)}>
           <form onSubmit={handleDelete} className="space-y-4">
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 space-y-1">
-              <p className="font-bold">⚠️ Warning: This action cannot be undone.</p>
+            <div className="p-3.5 bg-[#FDF4F0] border border-[#F2CFC2] rounded-xl text-xs text-[#9E4A30] space-y-1">
+              <p className="font-semibold">Warning: This action cannot be undone.</p>
               <p>Your profile data, active sessions, and direct portfolio items will be immediately and permanently removed.</p>
             </div>
 
             <div>
-              <label className="label text-xs">
-                To confirm, type <span className="font-bold text-rose-700">DELETE</span> or your account email (<span className="font-mono text-slate-600">{user?.email}</span>):
+              <label className="label">
+                To confirm, type <span className="font-bold text-[#9E4A30]">DELETE</span> or your account email (<span className="font-mono text-[#7A827D]">{user?.email}</span>):
               </label>
               <input
                 type="text"
                 placeholder='Type "DELETE" or your email'
-                className="input text-sm"
+                className="input"
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
                 autoFocus
@@ -768,28 +789,28 @@ function DangerZone() {
             </div>
 
             <div>
-              <label className="label text-xs">Account Password (Optional if confirmed with &quot;DELETE&quot; / Google OAuth)</label>
+              <label className="label">Account Password (Optional if confirmed with &quot;DELETE&quot; / Google OAuth)</label>
               <input
                 type="password"
                 placeholder="Enter password (optional)"
-                className="input text-sm"
+                className="input"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
 
-            <div className="flex gap-2 justify-end pt-3 border-t border-slate-100">
+            <div className="flex gap-3 justify-end pt-3 border-t border-[#E9E5DB]">
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                className="btn-secondary text-xs"
+                className="btn-secondary flex-1"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!isConfirmed || deleteAccountMutation.isPending}
-                className="btn-danger text-xs flex items-center gap-1.5"
+                className="btn-danger flex-1"
               >
                 {deleteAccountMutation.isPending ? 'Deleting…' : 'Confirm Permanent Deletion'}
               </button>
@@ -816,10 +837,10 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">Settings</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Configure your Knotique workspace</p>
-      </div>
+      <PageHeader
+        title="Settings"
+        subtitle="Configure your Knotique workspace, commissions, team access, and backups"
+      />
 
       {isAdmin && (
         <>

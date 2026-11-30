@@ -1,96 +1,208 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  * { box-sizing: border-box; }
-  html { font-family: 'Inter', system-ui, sans-serif; }
-  body { @apply bg-slate-50 text-slate-800 antialiased; }
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { @apply bg-slate-100; }
-  ::-webkit-scrollbar-thumb { @apply bg-slate-300 rounded-full; }
-  ::-webkit-scrollbar-thumb:hover { @apply bg-slate-400; }
+  :root {
+    --knotique-forest: #193C32;
+    --knotique-deep-forest: #142F28;
+    --knotique-sage: #78947D;
+    --knotique-soft-sage: #DCE8DC;
+    --knotique-ivory: #F7F6F1;
+    --knotique-white: #FFFFFF;
+    --knotique-ink: #26332F;
+    --knotique-muted: #7A827D;
+    --knotique-border: #E9E5DB;
+    --knotique-gold: #C99558;
+    --knotique-terracotta: #D97757;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    color: #26332F;
+    background-color: #F7F6F1;
+  }
+
+  body {
+    @apply bg-[#F7F6F1] text-[#26332F] antialiased selection:bg-[#DCE8DC] selection:text-[#142F28];
+  }
+
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #F7F6F1;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #D5D0C4;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #7A827D;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
+  /* ─── Navigation ──────────────────────────────────────────────────────── */
   .sidebar-link {
-    @apply flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200
-           text-purple-200 hover:bg-white/10 hover:text-white;
+    @apply flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-colors duration-150
+           text-[#C7D3CA] hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE8DC]/40;
   }
   .sidebar-link.active {
-    @apply bg-white/15 text-white shadow-sm;
+    @apply bg-[#DCE8DC]/15 text-white font-semibold shadow-[inset_0_0_0_1px_rgba(220,232,220,0.16)];
   }
+
+  /* ─── Cards & Surfaces ────────────────────────────────────────────────── */
   .card {
-    @apply bg-white rounded-2xl shadow-sm border border-slate-100 p-5;
+    @apply bg-white rounded-2xl border border-[#E9E5DB] shadow-card p-6;
   }
   .card-header {
-    @apply flex items-center justify-between mb-4;
+    @apply flex items-center justify-between gap-4 mb-5;
   }
-  .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
-  }
-  .btn {
-    @apply inline-flex items-center gap-2 px-4 py-2 rounded-xl font-medium text-sm
-           transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-  .btn-primary {
-    @apply btn bg-brand-600 text-white hover:bg-brand-700 active:scale-95 shadow-sm;
-  }
-  .btn-secondary {
-    @apply btn bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95;
-  }
-  .btn-danger {
-    @apply btn bg-red-50 text-red-600 hover:bg-red-100 active:scale-95;
-  }
-  .btn-ghost {
-    @apply btn text-slate-600 hover:bg-slate-100 active:scale-95;
-  }
-  .btn-sm {
-    @apply px-3 py-1.5 text-xs;
-  }
-  .input {
-    @apply w-full px-3 py-2 border border-slate-200 rounded-xl text-sm
-           focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-400
-           placeholder:text-slate-400 bg-white transition-all duration-200;
-  }
-  .label {
-    @apply block text-sm font-medium text-slate-700 mb-1;
-  }
-  .select {
-    @apply input appearance-none bg-white;
-  }
-  .table-wrapper {
-    @apply overflow-x-auto rounded-xl border border-slate-100;
-  }
-  table { @apply w-full text-sm; }
-  thead { @apply bg-slate-50 border-b border-slate-200; }
-  th { @apply px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide; }
-  td { @apply px-4 py-3 text-slate-700 border-b border-slate-50; }
-  tr:last-child td { @apply border-b-0; }
-  tbody tr { @apply hover:bg-slate-50/50 transition-colors duration-100; }
   .stat-card {
-    @apply card flex flex-col gap-1;
+    @apply card flex flex-col gap-1.5 transition-shadow duration-200 hover:shadow-card-hover;
   }
   .stat-value {
-    @apply text-2xl font-bold text-slate-800;
+    @apply text-2xl font-semibold tracking-tight text-[#26332F] tabular-nums;
   }
   .stat-label {
-    @apply text-xs font-medium text-slate-500 uppercase tracking-wide;
+    @apply text-[11px] font-medium text-[#7A827D] uppercase tracking-wider;
   }
+
+  /* ─── Typography helpers ──────────────────────────────────────────────── */
+  .page-title {
+    @apply text-2xl font-semibold tracking-tight text-[#26332F];
+  }
+  .page-subtitle {
+    @apply text-sm text-[#7A827D] mt-1;
+  }
+  .section-title {
+    @apply text-base font-semibold text-[#26332F];
+  }
+  .num-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ─── Badges ──────────────────────────────────────────────────────────── */
+  .badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap;
+  }
+
+  /* ─── Buttons ─────────────────────────────────────────────────────────── */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-medium text-sm
+           transition-all duration-150 cursor-pointer
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#193C32]/25 focus-visible:ring-offset-2
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply btn bg-[#193C32] text-white hover:bg-[#142F28] active:scale-[0.99] shadow-sm;
+  }
+  .btn-secondary {
+    @apply btn bg-[#F7F6F1] text-[#26332F] border border-[#E9E5DB] hover:bg-[#EFECE3] active:scale-[0.99];
+  }
+  .btn-danger {
+    @apply btn bg-[#FDF4F0] text-[#9E4A30] border border-[#F2CFC2] hover:bg-[#FAE4DC] active:scale-[0.99];
+  }
+  .btn-ghost {
+    @apply btn text-[#7A827D] hover:text-[#26332F] hover:bg-[#F7F6F1] active:scale-[0.99];
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs rounded-lg;
+  }
+
+  /* ─── Forms & Inputs ──────────────────────────────────────────────────── */
+  .input,
+  .input-field {
+    @apply w-full px-3.5 py-2.5 border border-[#E9E5DB] rounded-xl text-sm text-[#26332F]
+           bg-white placeholder:text-[#969D98] transition-colors duration-150
+           focus:outline-none focus:ring-2 focus:ring-[#78947D]/30 focus:border-[#193C32]
+           disabled:bg-[#F7F6F1] disabled:text-[#7A827D] disabled:cursor-not-allowed;
+  }
+  .input-sm {
+    @apply px-3 py-1.5 text-xs rounded-lg;
+  }
+  .label {
+    @apply block text-xs font-medium text-[#26332F] mb-1.5;
+  }
+  .select {
+    @apply input appearance-none bg-white pr-9 cursor-pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237A827D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 0.95rem;
+  }
+  .select-sm {
+    @apply select py-1.5 pl-2.5 pr-7 text-xs rounded-lg;
+  }
+
+  /* ─── Tables ──────────────────────────────────────────────────────────── */
+  .table-wrapper {
+    @apply overflow-x-auto rounded-xl border border-[#E9E5DB] bg-white;
+  }
+  table {
+    @apply w-full text-sm border-collapse;
+  }
+  thead {
+    @apply bg-[#FAF9F5] border-b border-[#E9E5DB];
+  }
+  th {
+    @apply px-4 py-3.5 text-left text-[11px] font-semibold text-[#7A827D] uppercase tracking-wider whitespace-nowrap;
+  }
+  td {
+    @apply px-4 py-3.5 text-[#26332F] border-b border-[#F1EFE8] align-middle;
+  }
+  tr:last-child td {
+    @apply border-b-0;
+  }
+  tbody tr {
+    @apply hover:bg-[#FAF9F5]/90 transition-colors duration-100;
+  }
+
+  /* ─── Segmented Tabs ──────────────────────────────────────────────────── */
+  .tab-group {
+    @apply inline-flex items-center gap-1 p-1 bg-[#EFECE3]/80 border border-[#E9E5DB] rounded-xl overflow-x-auto max-w-full;
+  }
+  .tab-btn {
+    @apply px-4 py-2 rounded-lg text-sm font-medium text-[#7A827D] hover:text-[#26332F] transition-all whitespace-nowrap cursor-pointer;
+  }
+  .tab-btn.active {
+    @apply bg-white text-[#193C32] shadow-sm font-semibold;
+  }
+
+  /* ─── Platform & Status Chips ─────────────────────────────────────────── */
   .platform-chip {
     @apply badge capitalize;
   }
-  .platform-flipkart { @apply bg-yellow-50 text-yellow-700; }
-  .platform-meesho   { @apply bg-pink-50 text-pink-700; }
-  .platform-myntra   { @apply bg-orange-50 text-orange-700; }
-  .platform-etsy     { @apply bg-amber-50 text-amber-700; }
-  .platform-amazon   { @apply bg-blue-50 text-blue-700; }
-  .platform-manual   { @apply bg-slate-100 text-slate-600; }
-  .status-pending    { @apply badge bg-amber-50 text-amber-700; }
-  .status-packed     { @apply badge bg-blue-50 text-blue-700; }
-  .status-shipped    { @apply badge bg-purple-50 text-purple-700; }
-  .status-delivered  { @apply badge bg-emerald-50 text-emerald-700; }
-  .status-returned   { @apply badge bg-red-50 text-red-600; }
-  .status-cancelled  { @apply badge bg-slate-100 text-slate-500; }
+  .platform-flipkart { @apply bg-[#FBF6EF] text-[#8F6230] border border-[#C99558]/30; }
+  .platform-meesho   { @apply bg-[#FDF4F0] text-[#9E4A30] border border-[#D97757]/30; }
+  .platform-myntra   { @apply bg-[#FAF0E8] text-[#9A4E27] border border-[#C99558]/30; }
+  .platform-etsy     { @apply bg-[#F9F3E6] text-[#855B24] border border-[#C99558]/35; }
+  .platform-amazon   { @apply bg-[#EEF3F0] text-[#193C32] border border-[#78947D]/30; }
+  .platform-manual   { @apply bg-[#F7F6F1] text-[#7A827D] border border-[#E9E5DB]; }
+
+  .status-pending    { @apply badge bg-[#FBF6EF] text-[#8F6230] border border-[#C99558]/35; }
+  .status-packed     { @apply badge bg-[#EEF3F0] text-[#26332F] border border-[#78947D]/35; }
+  .status-shipped    { @apply badge bg-[#F3F7F3] text-[#475E4B] border border-[#78947D]/40; }
+  .status-delivered  { @apply badge bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/35; }
+  .status-returned   { @apply badge bg-[#FDF4F0] text-[#9E4A30] border border-[#D97757]/35; }
+  .status-cancelled  { @apply badge bg-[#F7F6F1] text-[#7A827D] border border-[#E9E5DB]; }
+
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 }

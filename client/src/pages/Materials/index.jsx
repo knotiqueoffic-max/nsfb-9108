@@ -6,6 +6,18 @@ import { format, parseISO } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/index.js';
 import { useAuthStore } from '../../store/auth';
+import { Spinner, PageHeader, ModalShell } from '../../components/UI/Primitives';
+import {
+  IconMaterials,
+  IconDownload,
+  IconPlus,
+  IconSearch,
+  IconEdit,
+  IconTrash,
+  IconAlert,
+  IconReports,
+  IconLock,
+} from '../../components/UI/Icons';
 
 const formatINR = (v) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(v ?? 0);
@@ -31,10 +43,7 @@ function exportToCsv(filename, rows, headers) {
   URL.revokeObjectURL(url);
 }
 
-// ─── Profit Update Info Banner ─────────────────────────────────────────────────────
-// Shown inside the Material modal when "update avg cost" is toggled on.
-// Explains that dashboard profit auto-updates from the new avg_cost_per_unit,
-// and lets the user pick a date to quickly jump to the Dashboard to verify.
+// ─── Profit Update Info Banner ────────────────────────────────────────────────
 function ProfitUpdateInfo({ materialName }) {
   const navigate = useNavigate();
   const [verifyDate, setVerifyDate] = useState(format(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), 'yyyy-MM-dd'));
@@ -45,26 +54,26 @@ function ProfitUpdateInfo({ materialName }) {
   };
 
   return (
-    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-2.5">
-      <div className="flex items-start gap-2">
-        <span className="text-emerald-600 text-lg leading-none mt-0.5">📊</span>
+    <div className="rounded-xl border border-[#DCE8DC] bg-[#F3F7F3] p-4 space-y-3">
+      <div className="flex items-start gap-2.5">
+        <IconReports className="w-4 h-4 text-[#193C32] mt-0.5 shrink-0" />
         <div>
-          <p className="text-sm font-semibold text-emerald-800">
+          <p className="text-sm font-semibold text-[#193C32]">
             Dashboard profit will update automatically
           </p>
-          <p className="text-xs text-emerald-700 mt-0.5 leading-relaxed">
+          <p className="text-xs text-[#475E4B] mt-0.5 leading-relaxed">
             The new average cost for <strong>{materialName}</strong> will be used immediately
             in all profit calculations on the Dashboard. No extra action needed.
           </p>
         </div>
       </div>
-      <div className="flex items-center gap-2 pt-0.5">
-        <label className="text-xs text-emerald-700 font-medium shrink-0">Verify from:</label>
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <label className="text-xs text-[#193C32] font-medium shrink-0">Verify from:</label>
         <input
           type="date"
           value={verifyDate}
           onChange={e => setVerifyDate(e.target.value)}
-          className="input input-sm text-xs h-8 py-1 flex-1"
+          className="input input-sm text-xs h-8 py-1 flex-1 min-w-[140px]"
           max={format(new Date(), 'yyyy-MM-dd')}
         />
         <button
@@ -79,15 +88,6 @@ function ProfitUpdateInfo({ materialName }) {
   );
 }
 
-function Spinner() {
-  return (
-    <div className="flex items-center justify-center py-16">
-      <div className="w-7 h-7 border-4 border-violet-200 border-t-violet-600 rounded-full animate-spin" />
-    </div>
-  );
-}
-
-// ─── Modal Wrapper ───────────────────────────────────────────────────────────
 function Modal({ title, onClose, children }) {
   useEffect(() => {
     const h = (e) => e.key === 'Escape' && onClose();
@@ -95,15 +95,9 @@ function Modal({ title, onClose, children }) {
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-6 border-b border-slate-100">
-          <h3 className="font-semibold text-slate-800 text-lg">{title}</h3>
-          <button onClick={onClose} className="btn-ghost btn-sm rounded-full w-8 h-8 p-0 flex items-center justify-center text-slate-400 hover:text-slate-600">✕</button>
-        </div>
-        <div className="p-6">{children}</div>
-      </div>
-    </div>
+    <ModalShell title={title} onClose={onClose} maxWidth="max-w-lg">
+      {children}
+    </ModalShell>
   );
 }
 
@@ -150,34 +144,34 @@ function MaterialModal({ material, categories, onClose }) {
   return (
     <Modal title={isEdit ? 'Edit Material' : 'Add Material'} onClose={onClose}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="col-span-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
             <label className="label">Name *</label>
-            <input className={`input ${errors.name ? 'border-rose-400' : ''}`} placeholder="e.g. Cotton Yarn 4mm"
+            <input className={`input ${errors.name ? 'border-[#D97757]' : ''}`} placeholder="e.g. Cotton Yarn 4mm"
               {...register('name', { required: 'Name is required' })} />
-            {errors.name && <p className="text-rose-500 text-xs mt-1">{errors.name.message}</p>}
+            {errors.name && <p className="text-[#D97757] text-xs mt-1">{errors.name.message}</p>}
           </div>
           <div>
             <label className="label">Category *</label>
-            <input className={`input ${errors.category ? 'border-rose-400' : ''}`} placeholder="e.g. Yarn"
+            <input className={`input ${errors.category ? 'border-[#D97757]' : ''}`} placeholder="e.g. Yarn"
               list="cat-list" {...register('category', { required: 'Category is required' })} />
             <datalist id="cat-list">{categories.map(c => <option key={c} value={c} />)}</datalist>
-            {errors.category && <p className="text-rose-500 text-xs mt-1">{errors.category.message}</p>}
+            {errors.category && <p className="text-[#D97757] text-xs mt-1">{errors.category.message}</p>}
           </div>
           <div>
             <label className="label">Unit *</label>
-            <input className={`input ${errors.unit ? 'border-rose-400' : ''}`} placeholder="e.g. grams, meters"
+            <input className={`input ${errors.unit ? 'border-[#D97757]' : ''}`} placeholder="e.g. grams, meters"
               {...register('unit', { required: 'Unit is required' })} />
-            {errors.unit && <p className="text-rose-500 text-xs mt-1">{errors.unit.message}</p>}
+            {errors.unit && <p className="text-[#D97757] text-xs mt-1">{errors.unit.message}</p>}
           </div>
           <div>
             <label className="label">Stock Quantity</label>
-            <input type="number" step="0.01" className="input"
+            <input type="number" step="0.01" className="input tabular-nums"
               {...register('stock_quantity', { valueAsNumber: true, min: { value: 0, message: 'Must be ≥ 0' } })} />
           </div>
           <div>
             <label className="label">Cost / Unit (₹)</label>
-            <input type="number" step="0.01" className="input"
+            <input type="number" step="0.01" className="input tabular-nums"
               {...register('cost_per_unit', { valueAsNumber: true, min: { value: 0, message: 'Must be ≥ 0' } })} />
           </div>
           <div>
@@ -186,14 +180,14 @@ function MaterialModal({ material, categories, onClose }) {
           </div>
           <div>
             <label className="label">Reorder Threshold</label>
-            <input type="number" step="0.01" className="input"
+            <input type="number" step="0.01" className="input tabular-nums"
               {...register('reorder_threshold', { valueAsNumber: true, min: 0 })} />
           </div>
         </div>
 
-        {/* ── Propagate price toggle — only shown when editing and price has changed ── */}
+        {/* Propagate price toggle */}
         {isEdit && priceChanged && (
-          <div className={`rounded-xl border p-3.5 transition-all ${updateAvgCost ? 'bg-violet-50 border-violet-200' : 'bg-amber-50 border-amber-200'}`}>
+          <div className={`rounded-xl border p-3.5 transition-all ${updateAvgCost ? 'bg-[#F3F7F3] border-[#78947D]' : 'bg-[#FBF6EF] border-[#C99558]/40'}`}>
             <label className="flex items-start gap-3 cursor-pointer select-none">
               <div className="relative mt-0.5 flex-shrink-0">
                 <input
@@ -202,14 +196,14 @@ function MaterialModal({ material, categories, onClose }) {
                   checked={updateAvgCost}
                   onChange={e => setUpdateAvgCost(e.target.checked)}
                 />
-                <div className={`w-10 h-5 rounded-full transition-colors ${updateAvgCost ? 'bg-violet-600' : 'bg-amber-300'}`} />
+                <div className={`w-10 h-5 rounded-full transition-colors ${updateAvgCost ? 'bg-[#193C32]' : 'bg-[#C99558]/60'}`} />
                 <div className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${updateAvgCost ? 'translate-x-5' : ''}`} />
               </div>
               <div>
-                <p className={`text-sm font-semibold ${updateAvgCost ? 'text-violet-800' : 'text-amber-800'}`}>
-                  {updateAvgCost ? '✅ Updating COGS calculations' : '⚠️ Also update product COGS calculations?'}
+                <p className={`text-sm font-semibold ${updateAvgCost ? 'text-[#193C32]' : 'text-[#8F6230]'}`}>
+                  {updateAvgCost ? 'Updating COGS calculations' : 'Also update product COGS calculations?'}
                 </p>
-                <p className={`text-xs mt-0.5 ${updateAvgCost ? 'text-violet-600' : 'text-amber-700'}`}>
+                <p className={`text-xs mt-0.5 ${updateAvgCost ? 'text-[#475E4B]' : 'text-[#8F6230]'}`}>
                   {updateAvgCost
                     ? 'The new price will be used as the average cost for all products that include this material.'
                     : 'The new price will be stored but won\'t affect product cost/price suggestions until the next purchase.'}
@@ -219,12 +213,11 @@ function MaterialModal({ material, categories, onClose }) {
           </div>
         )}
 
-        {/* ── Profit recalculation info — shown when avg cost will update ── */}
         {isEdit && priceChanged && updateAvgCost && (
           <ProfitUpdateInfo materialName={material?.name} />
         )}
 
-        <div className="flex gap-3 pt-2">
+        <div className="flex gap-3 pt-3 border-t border-[#E9E5DB]">
           <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancel</button>
           <button type="submit" disabled={mutation.isPending} className="btn-primary flex-1">
             {mutation.isPending ? 'Saving…' : isEdit ? 'Update' : 'Add Material'}
@@ -236,7 +229,6 @@ function MaterialModal({ material, categories, onClose }) {
 }
 
 // ─── Adjust Stock Modal ───────────────────────────────────────────────────────
-
 function AdjustModal({ material, onClose }) {
   const qc = useQueryClient();
   const { register, handleSubmit, formState: { errors } } = useForm({ defaultValues: { quantity_delta: 0, reason: '' } });
@@ -254,17 +246,19 @@ function AdjustModal({ material, onClose }) {
       <form onSubmit={handleSubmit(d => mutation.mutate(d))} className="space-y-4">
         <div>
           <label className="label">Quantity Delta *</label>
-          <input type="number" step="0.01" className={`input ${errors.quantity_delta ? 'border-rose-400' : ''}`}
+          <input type="number" step="0.01" className={`input tabular-nums ${errors.quantity_delta ? 'border-[#D97757]' : ''}`}
             placeholder="Use negative to reduce stock"
             {...register('quantity_delta', { required: 'Required', valueAsNumber: true })} />
-          <p className="text-xs text-slate-400 mt-1">Current stock: {material.stock_quantity} {material.unit}</p>
-          {errors.quantity_delta && <p className="text-rose-500 text-xs mt-1">{errors.quantity_delta.message}</p>}
+          <p className="text-xs text-[#7A827D] mt-1.5 tabular-nums">
+            Current stock: {material.stock_quantity} {material.unit}
+          </p>
+          {errors.quantity_delta && <p className="text-[#D97757] text-xs mt-1">{errors.quantity_delta.message}</p>}
         </div>
         <div>
           <label className="label">Reason</label>
           <input className="input" placeholder="e.g. Manual correction, wastage" {...register('reason')} />
         </div>
-        <div className="flex gap-3 pt-2">
+        <div className="flex gap-3 pt-3 border-t border-[#E9E5DB]">
           <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancel</button>
           <button type="submit" disabled={mutation.isPending} className="btn-primary flex-1">
             {mutation.isPending ? 'Saving…' : 'Adjust Stock'}
@@ -301,28 +295,28 @@ function PurchaseModal({ materials, onClose }) {
       <form onSubmit={handleSubmit(d => mutation.mutate({ ...d, quantity: Number(d.quantity), cost_per_unit: Number(d.cost_per_unit) }))} className="space-y-4">
         <div>
           <label className="label">Material *</label>
-          <select className={`select ${errors.material_id ? 'border-rose-400' : ''}`}
+          <select className={`select ${errors.material_id ? 'border-[#D97757]' : ''}`}
             {...register('material_id', { required: 'Select a material' })}>
             <option value="">— Select material —</option>
             {materials.map(m => <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>)}
           </select>
-          {errors.material_id && <p className="text-rose-500 text-xs mt-1">{errors.material_id.message}</p>}
+          {errors.material_id && <p className="text-[#D97757] text-xs mt-1">{errors.material_id.message}</p>}
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="label">Quantity *</label>
-            <input type="number" step="0.01" className={`input ${errors.quantity ? 'border-rose-400' : ''}`}
+            <input type="number" step="0.01" className={`input tabular-nums ${errors.quantity ? 'border-[#D97757]' : ''}`}
               {...register('quantity', { required: true, min: { value: 0.01, message: 'Must be > 0' }, valueAsNumber: true })} />
           </div>
           <div>
             <label className="label">Cost / Unit (₹) *</label>
-            <input type="number" step="0.01" className={`input ${errors.cost_per_unit ? 'border-rose-400' : ''}`}
+            <input type="number" step="0.01" className={`input tabular-nums ${errors.cost_per_unit ? 'border-[#D97757]' : ''}`}
               {...register('cost_per_unit', { required: true, min: 0, valueAsNumber: true })} />
           </div>
         </div>
-        <div className="p-3 bg-violet-50 rounded-xl text-sm">
-          <span className="text-slate-600">Calculated Total: </span>
-          <span className="font-bold text-violet-700">{formatINR(total)}</span>
+        <div className="p-3.5 bg-[#F3F7F3] border border-[#DCE8DC] rounded-xl flex items-center justify-between text-sm">
+          <span className="text-[#7A827D]">Calculated Total</span>
+          <span className="font-semibold text-[#193C32] tabular-nums">{formatINR(total)}</span>
         </div>
         <div>
           <label className="label">Supplier</label>
@@ -330,14 +324,14 @@ function PurchaseModal({ materials, onClose }) {
         </div>
         <div>
           <label className="label">Purchase Date *</label>
-          <input type="date" className={`input ${errors.purchase_date ? 'border-rose-400' : ''}`}
+          <input type="date" className={`input ${errors.purchase_date ? 'border-[#D97757]' : ''}`}
             {...register('purchase_date', { required: 'Date is required' })} />
         </div>
         <div>
           <label className="label">Notes</label>
           <input className="input" placeholder="Optional notes" {...register('notes')} />
         </div>
-        <div className="flex gap-3 pt-2">
+        <div className="flex gap-3 pt-3 border-t border-[#E9E5DB]">
           <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancel</button>
           <button type="submit" disabled={mutation.isPending} className="btn-primary flex-1">
             {mutation.isPending ? 'Saving…' : 'Add Purchase'}
@@ -358,8 +352,8 @@ export default function MaterialsPage() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [lowStock, setLowStock] = useState(false);
-  const [matModal, setMatModal] = useState(null);   // null | 'add' | {material}
-  const [adjModal, setAdjModal] = useState(null);   // null | {material}
+  const [matModal, setMatModal] = useState(null);
+  const [adjModal, setAdjModal] = useState(null);
   const [purchaseModal, setPurchaseModal] = useState(false);
 
   const { data: categories = [] } = useQuery({
@@ -401,39 +395,41 @@ export default function MaterialsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Materials</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Manage raw material inventory and purchases</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Materials"
+        subtitle="Manage raw material inventory, reorder thresholds, and purchase logs"
+      />
 
       {/* Tabs */}
-      <div className="flex gap-1 p-1 bg-slate-100 rounded-xl w-fit">
+      <div className="tab-group">
         {['inventory', 'purchases'].map(t => (
-          <button key={t} onClick={() => setTab(t)}
-            className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${tab === t ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'}`}>
-            {t === 'inventory' ? '📦 Inventory' : '🧾 Purchase Log'}
+          <button key={t} onClick={() => setTab(t)} className={`tab-btn ${tab === t ? 'active' : ''}`}>
+            {t === 'inventory' ? 'Inventory' : 'Purchase Log'}
           </button>
         ))}
       </div>
 
-      {/* ── Inventory Tab ── */}
+      {/* Inventory Tab */}
       {tab === 'inventory' && (
-        <div className="card">
+        <div className="card space-y-5">
           {/* Filters */}
-          <div className="flex flex-wrap gap-3 mb-5">
-            <input className="input max-w-xs" placeholder="🔍 Search materials…"
-              value={search} onChange={e => setSearch(e.target.value)} />
-            <select className="select w-44" value={category} onChange={e => setCategory(e.target.value)}>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[200px] max-w-xs">
+              <IconSearch className="w-4 h-4 text-[#7A827D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input className="input input-sm pl-9" placeholder="Search materials…"
+                value={search} onChange={e => setSearch(e.target.value)} />
+            </div>
+            <select className="select-sm w-44" value={category} onChange={e => setCategory(e.target.value)}>
               <option value="">All Categories</option>
               {categories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
             <button onClick={() => setLowStock(x => !x)}
-              className={`btn-sm rounded-xl ${lowStock ? 'btn-danger' : 'btn-secondary'}`}>
-              {lowStock ? '⚠️ Low Stock Only' : '⚠️ Show Low Stock'}
+              className={`btn-sm ${lowStock ? 'btn-danger' : 'btn-secondary'}`}>
+              <IconAlert className="w-3.5 h-3.5" />
+              {lowStock ? 'Low Stock Only' : 'Show Low Stock'}
             </button>
-            <div className="ml-auto flex items-center gap-2">
+
+            <div className="ml-auto flex items-center gap-2 flex-wrap">
               <button
                 onClick={() => {
                   exportToCsv(
@@ -455,13 +451,18 @@ export default function MaterialsPage() {
                 className="btn-secondary btn-sm"
                 title="Export current list as CSV"
               >
-                ⬇️ Export CSV
+                <IconDownload className="w-3.5 h-3.5" />
+                Export CSV
               </button>
               {isAdmin ? (
-                <button onClick={() => setMatModal('add')} className="btn-primary btn-sm">+ Add Material</button>
+                <button onClick={() => setMatModal('add')} className="btn-primary btn-sm">
+                  <IconPlus className="w-3.5 h-3.5" />
+                  Add Material
+                </button>
               ) : (
                 <button disabled title="Admin/Owner access required to add materials" className="btn-primary btn-sm opacity-50 cursor-not-allowed">
-                  🔒 + Add Material
+                  <IconLock className="w-3.5 h-3.5" />
+                  Add Material
                 </button>
               )}
             </div>
@@ -473,36 +474,48 @@ export default function MaterialsPage() {
                 <thead>
                   <tr>
                     <th>Name</th><th>Category</th><th>Unit</th><th>Stock</th>
-                    <th>Avg Cost/Unit</th><th>Supplier</th><th>Threshold</th><th>Status</th><th>Actions</th>
+                    <th>Avg Cost/Unit</th><th>Supplier</th><th>Threshold</th><th>Status</th><th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {materials.length === 0 ? (
-                    <tr><td colSpan={9} className="text-center text-slate-400 py-10">No materials found.</td></tr>
+                    <tr><td colSpan={9} className="text-center text-[#7A827D] py-12">No materials found.</td></tr>
                   ) : materials.map(m => {
                     const isLow = m.stock_quantity <= m.reorder_threshold;
                     return (
                       <tr key={m.id}>
-                        <td className="font-medium">{m.name}</td>
-                        <td><span className="badge bg-slate-100 text-slate-600">{m.category}</span></td>
-                        <td>{m.unit}</td>
-                        <td className={isLow ? 'text-rose-600 font-semibold' : ''}>{m.stock_quantity}</td>
-                        <td>{formatINR(m.cost_per_unit)}</td>
-                        <td className="text-slate-500">{m.supplier || '—'}</td>
-                        <td>{m.reorder_threshold}</td>
+                        <td className="font-medium text-[#26332F]">{m.name}</td>
+                        <td><span className="badge bg-[#F7F6F1] text-[#26332F] border border-[#E9E5DB]">{m.category}</span></td>
+                        <td className="text-[#7A827D]">{m.unit}</td>
+                        <td className={`tabular-nums ${isLow ? 'text-[#9E4A30] font-semibold' : 'font-medium'}`}>{m.stock_quantity}</td>
+                        <td className="tabular-nums">{formatINR(m.cost_per_unit)}</td>
+                        <td className="text-[#7A827D]">{m.supplier || '—'}</td>
+                        <td className="tabular-nums text-[#7A827D]">{m.reorder_threshold}</td>
                         <td>
-                          {isLow
-                            ? <span className="badge bg-rose-50 text-rose-600">Low Stock</span>
-                            : <span className="badge bg-emerald-50 text-emerald-600">OK</span>}
+                          {isLow ? (
+                            <span className="badge bg-[#FDF4F0] text-[#9E4A30] border border-[#D97757]/30">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#D97757]" /> Low Stock
+                            </span>
+                          ) : (
+                            <span className="badge bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/30">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#193C32]" /> Healthy
+                            </span>
+                          )}
                         </td>
                         <td>
-                          <div className="flex items-center gap-1">
-                            <button onClick={() => setMatModal(m)} className="btn-ghost btn-sm">✏️</button>
-                            <button onClick={() => setAdjModal(m)} className="btn-ghost btn-sm">📊</button>
+                          <div className="flex items-center justify-end gap-1">
+                            <button onClick={() => setMatModal(m)} className="btn-ghost btn-sm p-1.5" title="Edit material">
+                              <IconEdit className="w-4 h-4" />
+                            </button>
+                            <button onClick={() => setAdjModal(m)} className="btn-ghost btn-sm p-1.5" title="Adjust stock">
+                              <IconMaterials className="w-4 h-4" />
+                            </button>
                             {isAdmin && (
                               <button onClick={() => {
                                 if (window.confirm(`Delete "${m.name}"?`)) deleteMutation.mutate(m.id);
-                              }} className="btn-danger btn-sm">🗑️</button>
+                              }} className="btn-ghost btn-sm p-1.5 text-[#9E4A30] hover:bg-[#FDF4F0]" title="Delete material">
+                                <IconTrash className="w-4 h-4" />
+                              </button>
                             )}
                           </div>
                         </td>
@@ -516,11 +529,11 @@ export default function MaterialsPage() {
         </div>
       )}
 
-      {/* ── Purchase Log Tab ── */}
+      {/* Purchase Log Tab */}
       {tab === 'purchases' && (
-        <div className="card">
-          <div className="flex justify-between items-center mb-5">
-            <p className="text-sm text-slate-500">{purchases.length} purchase record(s)</p>
+        <div className="card space-y-5">
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <p className="text-sm font-medium text-[#7A827D] tabular-nums">{purchases.length} purchase record(s)</p>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => {
@@ -542,41 +555,45 @@ export default function MaterialsPage() {
                 className="btn-secondary btn-sm"
                 title="Export purchase log as CSV"
               >
-                ⬇️ Export CSV
+                <IconDownload className="w-3.5 h-3.5" />
+                Export CSV
               </button>
-              <button onClick={() => setPurchaseModal(true)} className="btn-primary btn-sm">+ Add Purchase</button>
+              <button onClick={() => setPurchaseModal(true)} className="btn-primary btn-sm">
+                <IconPlus className="w-3.5 h-3.5" />
+                Add Purchase
+              </button>
             </div>
           </div>
           {purLoading ? <Spinner /> : (
             <div className="table-wrapper">
               <table>
                 <thead>
-                  <tr><th>Date</th><th>Material</th><th>Qty</th><th>Cost/Unit</th><th>Total</th><th>Supplier</th><th>Notes</th>{isAdmin && <th>Action</th>}</tr>
+                  <tr><th>Date</th><th>Material</th><th>Qty</th><th>Cost/Unit</th><th>Total</th><th>Supplier</th><th>Notes</th>{isAdmin && <th className="text-right">Action</th>}</tr>
                 </thead>
                 <tbody>
                   {purchases.length === 0 ? (
-                    <tr><td colSpan={8} className="text-center text-slate-400 py-10">No purchase records yet.</td></tr>
+                    <tr><td colSpan={8} className="text-center text-[#7A827D] py-12">No purchase records yet.</td></tr>
                   ) : purchases.map(p => (
                     <tr key={p.id}>
-                      <td>{p.purchase_date ? format(parseISO(p.purchase_date), 'dd MMM yyyy') : '—'}</td>
-                      <td className="font-medium">{p.material_name}</td>
-                      <td>{p.quantity} {p.unit}</td>
-                      <td>{formatINR(p.cost_per_unit)}</td>
-                      <td className="font-semibold text-emerald-700">{formatINR(p.quantity * p.cost_per_unit)}</td>
-                      <td className="text-slate-500">{p.supplier || '—'}</td>
-                      <td className="text-slate-400">{p.notes || '—'}</td>
+                      <td className="whitespace-nowrap">{p.purchase_date ? format(parseISO(p.purchase_date), 'dd MMM yyyy') : '—'}</td>
+                      <td className="font-medium text-[#26332F]">{p.material_name}</td>
+                      <td className="tabular-nums">{p.quantity} {p.unit}</td>
+                      <td className="tabular-nums">{formatINR(p.cost_per_unit)}</td>
+                      <td className="font-semibold text-[#193C32] tabular-nums">{formatINR(p.quantity * p.cost_per_unit)}</td>
+                      <td className="text-[#7A827D]">{p.supplier || '—'}</td>
+                      <td className="text-[#7A827D] text-xs">{p.notes || '—'}</td>
                       {isAdmin && (
-                        <td>
+                        <td className="text-right">
                           <button
                             onClick={() => {
                               if (window.confirm(`Delete purchase record for "${p.material_name}"?`)) {
                                 deletePurchaseMutation.mutate(p.id);
                               }
                             }}
-                            className="btn-danger btn-sm p-1.5"
+                            className="btn-ghost btn-sm p-1.5 text-[#9E4A30] hover:bg-[#FDF4F0]"
                             title="Delete purchase entry"
                           >
-                            🗑️
+                            <IconTrash className="w-4 h-4" />
                           </button>
                         </td>
                       )}

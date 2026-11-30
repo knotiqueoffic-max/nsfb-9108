@@ -114,12 +114,14 @@ export default function GoogleSignInButton({ planId = 'free_trial', role, redire
       });
 
       googleBtnRef.current.innerHTML = '';
+      const containerWidth = googleBtnRef.current.parentElement?.clientWidth || window.innerWidth - 96;
+      const btnWidth = Math.min(380, Math.max(220, containerWidth));
       window.google.accounts.id.renderButton(googleBtnRef.current, {
         theme: 'outline',
         size: 'large',
         text: 'continue_with',
         shape: 'pill',
-        width: 380,
+        width: btnWidth,
         logo_alignment: 'left',
       });
     } catch (err) {
@@ -149,8 +151,8 @@ export default function GoogleSignInButton({ planId = 'free_trial', role, redire
   return (
     <div className="w-full flex flex-col items-center justify-center">
       {mutation.isPending && (
-        <div className="flex items-center gap-2 mb-2 text-xs font-semibold text-violet-600">
-          <span className="w-3.5 h-3.5 border-2 border-violet-500/30 border-t-violet-600 rounded-full animate-spin" />
+        <div className="flex items-center gap-2 mb-2 text-xs font-medium text-[#193C32]">
+          <span className="w-3.5 h-3.5 border-2 border-[#DCE8DC] border-t-[#193C32] rounded-full animate-spin" />
           Authenticating with Google…
         </div>
       )}
@@ -158,7 +160,7 @@ export default function GoogleSignInButton({ planId = 'free_trial', role, redire
       {/* Real Google Identity Services Button Container */}
       <div
         ref={googleBtnRef}
-        className={`w-full max-w-[380px] flex justify-center min-h-[44px] ${
+        className={`w-full max-w-[380px] overflow-hidden flex justify-center min-h-[44px] ${
           !isGsiReady ? 'hidden' : ''
         }`}
       />
@@ -169,7 +171,7 @@ export default function GoogleSignInButton({ planId = 'free_trial', role, redire
           type="button"
           onClick={handleManualClick}
           disabled={mutation.isPending}
-          className="w-full max-w-[380px] py-2.5 px-4 border border-slate-200 rounded-full flex items-center justify-center gap-3 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-xs cursor-pointer"
+          className="w-full max-w-[380px] py-2.5 px-4 border border-[#E9E5DB] rounded-full flex items-center justify-center gap-3 text-sm font-medium text-[#26332F] bg-white hover:bg-[#FAF9F5] transition-colors shadow-card cursor-pointer"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path

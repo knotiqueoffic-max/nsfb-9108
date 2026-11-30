@@ -1,8 +1,20 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../../api/index.js';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid,
 } from 'recharts';
+import { PageHeader, Spinner, ModalShell } from '../../components/UI/Primitives';
+import {
+  IconPayments,
+  IconPlus,
+  IconCheck,
+  IconTrash,
+  IconLock,
+  IconReports,
+  IconMaterials,
+  IconExpenses,
+  IconWorkers,
+} from '../../components/UI/Icons';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmt = (v) =>
@@ -20,8 +32,8 @@ const PLATFORM_LABELS = {
   etsy: 'Etsy', amazon: 'Amazon', manual: 'Manual',
 };
 const PLATFORM_COLORS = {
-  flipkart: '#2874f0', meesho: 'rgb(250,72,131)', myntra: '#ff3f6c',
-  etsy: '#f56400', amazon: '#ff9900', manual: '#64748b',
+  flipkart: '#C99558', meesho: '#B86B6B', myntra: '#D97757',
+  etsy: '#8F6230', amazon: '#4E7469', manual: '#7A827D',
 };
 
 const EXPENSE_CATEGORIES = [
@@ -35,44 +47,43 @@ const EXPENSE_CATEGORIES = [
 ];
 const PAYMENT_METHODS = ['cash', 'upi', 'bank_transfer', 'card', 'cheque'];
 
-function Spinner({ size = 'md' }) {
-  const s = size === 'sm' ? 'w-4 h-4 border-2' : 'w-7 h-7 border-4';
-  return (
-    <div className="flex items-center justify-center py-8">
-      <div className={`${s} border-violet-200 border-t-violet-600 rounded-full animate-spin`} />
-    </div>
-  );
-}
-
 function Badge({ status }) {
-  const cls = status === 'received' || status === 'paid'
-    ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-    : 'bg-amber-100 text-amber-700 border border-amber-200';
+  const isDone = status === 'received' || status === 'paid';
+  const cls = isDone
+    ? 'bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/35'
+    : 'bg-[#FBF6EF] text-[#8F6230] border border-[#C99558]/35';
   return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${status === 'received' || status === 'paid' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+    <span className={`badge ${cls}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${isDone ? 'bg-[#193C32]' : 'bg-[#C99558]'}`} />
       {status === 'received' ? 'Received' : status === 'paid' ? 'Paid' : 'Pending'}
     </span>
   );
 }
 
-function SummaryCard({ label, value, sub, color = 'violet', icon }) {
-  const colors = {
-    violet: 'from-violet-600 to-purple-700',
-    emerald: 'from-emerald-500 to-teal-600',
-    amber: 'from-amber-500 to-orange-600',
-    rose: 'from-rose-500 to-pink-600',
-    blue: 'from-blue-500 to-indigo-600',
-    slate: 'from-slate-500 to-slate-700',
+function SummaryCard({ label, value, sub, color = 'forest', icon: Icon }) {
+  const toneMap = {
+    violet: 'bg-[#F3F7F3] text-[#193C32] border-[#DCE8DC]',
+    emerald: 'bg-[#DCE8DC]/60 text-[#193C32] border-[#78947D]/35',
+    amber: 'bg-[#FBF6EF] text-[#8F6230] border-[#C99558]/35',
+    rose: 'bg-[#FDF4F0] text-[#9E4A30] border-[#D97757]/35',
+    blue: 'bg-[#EEF3F0] text-[#26332F] border-[#78947D]/30',
+    slate: 'bg-[#F7F6F1] text-[#7A827D] border-[#E9E5DB]',
+    forest: 'bg-[#F3F7F3] text-[#193C32] border-[#DCE8DC]',
   };
   return (
-    <div className={`bg-gradient-to-br ${colors[color]} rounded-2xl p-5 text-white shadow-lg`}>
-      <div className="flex items-start justify-between mb-3">
-        <p className="text-white/80 text-xs font-medium uppercase tracking-wider">{label}</p>
-        {icon && <span className="text-xl">{icon}</span>}
+    <div className="stat-card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="stat-label truncate">{label}</p>
+          <p className="stat-value mt-2 truncate">{value}</p>
+        </div>
+        {Icon && (
+          <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${toneMap[color] || toneMap.forest}`}>
+            <Icon className="w-[18px] h-[18px]" />
+          </span>
+        )}
       </div>
-      <p className="text-2xl font-bold">{value}</p>
-      {sub && <p className="text-white/70 text-xs mt-1">{sub}</p>}
+      {sub && <p className="text-[#7A827D] text-xs mt-2 truncate">{sub}</p>}
     </div>
   );
 }
@@ -84,15 +95,9 @@ function Modal({ title, onClose, children, wide = false }) {
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-      <div className={`bg-white rounded-2xl shadow-2xl w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-[90vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between p-5 border-b border-slate-100">
-          <h3 className="font-semibold text-slate-800 text-base">{title}</h3>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-500 text-sm">✕</button>
-        </div>
-        <div className="p-5">{children}</div>
-      </div>
-    </div>
+    <ModalShell title={title} onClose={onClose} maxWidth={wide ? 'max-w-2xl' : 'max-w-md'}>
+      {children}
+    </ModalShell>
   );
 }
 
@@ -203,39 +208,38 @@ function PlatformSettlementsTab() {
 
   return (
     <div className="space-y-6">
-      {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <SummaryCard
           label="Total Expected"
           value={summaryLoading ? '…' : fmt(summary?.total_expected)}
           sub="Selling Price × qty (per Orders page)"
-          color="blue" icon="📊"
+          color="blue" icon={IconReports}
         />
         <SummaryCard
           label="Total Received"
           value={summaryLoading ? '…' : fmt(summary?.total_received)}
           sub="Sum of all settlement payments logged"
-          color="emerald" icon="✅"
+          color="emerald" icon={IconCheck}
         />
         <SummaryCard
           label="Net Pending"
           value={summaryLoading ? '…' : fmt(summary?.total_pending)}
           sub="Expected − Received"
-          color="amber" icon="⏳"
+          color="amber" icon={IconPayments}
         />
       </div>
 
       {/* Platform Breakdown */}
       {summary && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h3 className="text-sm font-semibold text-slate-700 mb-3">By Platform</h3>
+        <div className="card p-5">
+          <h3 className="text-sm font-semibold text-[#26332F] mb-3.5">By Platform</h3>
           <div className="flex flex-wrap gap-3">
             {PLATFORMS.filter(p => (summary.by_platform?.[p]?.expected || 0) > 0 || (summary.by_platform?.[p]?.received || 0) > 0).map(p => (
-              <div key={p} className="text-center p-3 rounded-xl bg-slate-50 border border-slate-100 min-w-28">
-                <div className="text-xs font-medium text-slate-500 mb-1">{PLATFORM_LABELS[p]}</div>
-                <div className="text-sm font-bold text-slate-800">{fmt(summary.by_platform?.[p]?.expected)}</div>
-                <div className="text-xs text-emerald-600">{fmt(summary.by_platform?.[p]?.received)} recv'd</div>
-                <div className={`text-xs font-medium ${(summary.by_platform?.[p]?.pending || 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+              <div key={p} className="text-center p-3.5 rounded-xl bg-[#FAF9F5] border border-[#E9E5DB] min-w-[130px]">
+                <div className="text-xs font-medium text-[#7A827D] mb-1">{PLATFORM_LABELS[p]}</div>
+                <div className="text-sm font-semibold text-[#26332F] tabular-nums">{fmt(summary.by_platform?.[p]?.expected)}</div>
+                <div className="text-xs text-[#193C32] tabular-nums mt-0.5">{fmt(summary.by_platform?.[p]?.received)} recv&apos;d</div>
+                <div className={`text-xs font-medium tabular-nums mt-0.5 ${(summary.by_platform?.[p]?.pending || 0) > 0 ? 'text-[#8F6230]' : 'text-[#193C32]'}`}>
                   {(summary.by_platform?.[p]?.pending || 0) > 0 ? `${fmt(summary.by_platform?.[p]?.pending)} pending` : '✓ Settled'}
                 </div>
               </div>
@@ -245,99 +249,100 @@ function PlatformSettlementsTab() {
       )}
 
       {/* Filters + Add button */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4">
-        <div className="flex flex-wrap gap-3 items-end">
+      <div className="card p-4">
+        <div className="flex flex-wrap gap-3.5 items-end">
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Platform</label>
-            <select value={filterPlatform} onChange={e => setFilterPlatform(e.target.value)} className="input-field text-sm py-1.5 pr-8">
+            <label className="label">Platform</label>
+            <select value={filterPlatform} onChange={e => setFilterPlatform(e.target.value)} className="select-sm w-36">
               <option value="">All</option>
               {PLATFORMS.map(p => <option key={p} value={p}>{PLATFORM_LABELS[p]}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">From</label>
-            <input type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className="input-field text-sm py-1.5" />
+            <label className="label">From</label>
+            <input type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className="input input-sm" />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">To</label>
-            <input type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className="input-field text-sm py-1.5" />
+            <label className="label">To</label>
+            <input type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className="input input-sm" />
           </div>
-          <button onClick={openAdd} className="btn-primary text-sm py-2 px-5 ml-auto flex items-center gap-2">
-            <span className="text-base">＋</span> Log Settlement Received
+          <button onClick={openAdd} className="btn-primary btn-sm ml-auto">
+            <IconPlus className="w-3.5 h-3.5" />
+            Log Settlement Received
           </button>
         </div>
       </div>
 
       {/* Settlement Payments Log */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+      <div className="card p-0 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-[#E9E5DB] bg-[#FAF9F5]">
           <div>
-            <h3 className="font-semibold text-slate-800 text-sm">Settlement Payments Received</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Each row = one bank transfer / lump-sum payment from a platform</p>
+            <h3 className="font-semibold text-[#26332F] text-sm">Settlement Payments Received</h3>
+            <p className="text-xs text-[#7A827D] mt-0.5">Each row represents one bank transfer or lump-sum payment from a platform</p>
           </div>
           {payments.length > 0 && (
-            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+            <span className="text-xs font-semibold text-[#193C32] bg-[#DCE8DC]/70 border border-[#78947D]/35 px-3 py-1 rounded-full tabular-nums">
               {payments.length} entries · {fmt(totalPaid)} total
             </span>
           )}
         </div>
 
         {paymentsLoading ? <Spinner /> : payments.length === 0 ? (
-          <div className="py-16 flex flex-col items-center gap-3 text-slate-400">
-            <span className="text-4xl">💰</span>
-            <p className="text-sm font-medium">No settlement payments logged yet</p>
-            <p className="text-xs max-w-xs text-center">When Flipkart sends you a payment, click "Log Settlement Received" above and enter the amount</p>
-            <button onClick={openAdd} className="btn-primary text-sm py-2 px-5 mt-1">Log First Settlement</button>
+          <div className="py-16 flex flex-col items-center gap-3 text-[#7A827D] px-4 text-center">
+            <div className="w-11 h-11 rounded-2xl bg-[#F7F6F1] border border-[#E9E5DB] flex items-center justify-center text-[#193C32]">
+              <IconPayments className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-medium text-[#26332F]">No settlement payments logged yet</p>
+            <p className="text-xs max-w-xs">When Flipkart sends you a payment, click &quot;Log Settlement Received&quot; above and enter the amount</p>
+            <button onClick={openAdd} className="btn-primary btn-sm mt-1">Log First Settlement</button>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200">
+            <table>
+              <thead>
                 <tr>
-                  <th className="px-5 py-3 text-left text-slate-600 font-medium">Platform</th>
-                  <th className="px-5 py-3 text-right text-slate-600 font-medium">Amount Received</th>
-                  <th className="px-5 py-3 text-left text-slate-600 font-medium">Date</th>
-                  <th className="px-5 py-3 text-left text-slate-600 font-medium">Reference / UTR</th>
-                  <th className="px-5 py-3 text-left text-slate-600 font-medium">Notes</th>
-                  <th className="px-5 py-3 text-center text-slate-600 font-medium">Actions</th>
+                  <th>Platform</th>
+                  <th className="text-right">Amount Received</th>
+                  <th>Date</th>
+                  <th>Reference / UTR</th>
+                  <th>Notes</th>
+                  <th className="text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {payments.map(p => (
-                  <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-5 py-3">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full"
-                        style={{ background: (PLATFORM_COLORS[p.platform] || '#64748b') + '20', color: PLATFORM_COLORS[p.platform] || '#64748b' }}>
+                  <tr key={p.id}>
+                    <td>
+                      <span className={`badge platform-${p.platform}`}>
                         {PLATFORM_LABELS[p.platform] || p.platform}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-right">
-                      <span className="text-lg font-bold text-emerald-700">{fmt(p.amount)}</span>
+                    <td className="text-right">
+                      <span className="text-base font-semibold text-[#193C32] tabular-nums">{fmt(p.amount)}</span>
                     </td>
-                    <td className="px-5 py-3 text-slate-700 font-medium">{p.settlement_date}</td>
-                    <td className="px-5 py-3 text-slate-500 font-mono text-xs">{p.reference_no || '—'}</td>
-                    <td className="px-5 py-3 text-slate-500 text-xs max-w-48">
+                    <td className="text-[#26332F] font-medium whitespace-nowrap text-xs">{p.settlement_date}</td>
+                    <td className="text-[#7A827D] font-mono text-xs">{p.reference_no || '—'}</td>
+                    <td className="text-[#7A827D] text-xs max-w-48">
                       <span className="truncate block">{p.notes || '—'}</span>
                     </td>
-                    <td className="px-5 py-3 text-center">
+                    <td className="text-center">
                       <div className="flex items-center justify-center gap-2">
-                        <button onClick={() => openEdit(p)}
-                          className="text-xs bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 px-3 py-1 rounded-lg transition-colors">
+                        <button onClick={() => openEdit(p)} className="btn-secondary btn-sm py-1 px-2.5 text-xs">
                           Edit
                         </button>
                         <button onClick={() => handleDelete(p.id)} disabled={deleting === p.id}
-                          className="text-xs text-rose-500 hover:text-rose-700 px-1 disabled:opacity-40">
-                          {deleting === p.id ? '…' : '🗑'}
+                          className="btn-ghost btn-sm p-1.5 text-[#9E4A30] hover:bg-[#FDF4F0] disabled:opacity-40" title="Delete">
+                          {deleting === p.id ? '…' : <IconTrash className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-emerald-50 border-t-2 border-emerald-200">
+              <tfoot className="bg-[#F3F7F3] border-t border-[#DCE8DC]">
                 <tr>
-                  <td className="px-5 py-3 text-sm font-semibold text-emerald-800">Total</td>
-                  <td className="px-5 py-3 text-right text-xl font-bold text-emerald-700">{fmt(totalPaid)}</td>
+                  <td className="px-4 py-3 text-sm font-semibold text-[#193C32]">Total</td>
+                  <td className="px-4 py-3 text-right text-lg font-semibold text-[#193C32] tabular-nums">{fmt(totalPaid)}</td>
                   <td colSpan={4} />
                 </tr>
               </tfoot>
@@ -347,60 +352,59 @@ function PlatformSettlementsTab() {
       </div>
 
       {/* Orders Reference (collapsible) */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="card p-0 overflow-hidden">
         <button
           onClick={() => setShowOrders(v => !v)}
-          className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-slate-50 transition-colors"
+          className="w-full flex items-center justify-between px-6 py-4 hover:bg-[#FAF9F5] transition-colors"
         >
           <div className="text-left">
-            <h3 className="font-semibold text-slate-800 text-sm">Orders Reference</h3>
-            <p className="text-xs text-slate-400 mt-0.5">See individual orders to cross-check what's outstanding</p>
+            <h3 className="font-semibold text-[#26332F] text-sm">Orders Reference</h3>
+            <p className="text-xs text-[#7A827D] mt-0.5">See individual orders to cross-check what&apos;s outstanding</p>
           </div>
-          <span className="text-slate-400 text-sm">{showOrders ? '▲ Hide' : '▼ Show'}</span>
+          <span className="text-[#7A827D] text-xs font-medium">{showOrders ? '▲ Hide' : '▼ Show'}</span>
         </button>
         {showOrders && (
-          <div className="border-t border-slate-100">
+          <div className="border-t border-[#E9E5DB]">
             {ordersLoading ? <Spinner /> : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 border-b border-slate-200">
+                <table>
+                  <thead>
                     <tr>
-                      <th className="px-4 py-3 text-left text-slate-600 font-medium">Order ID</th>
-                      <th className="px-4 py-3 text-left text-slate-600 font-medium">Platform</th>
-                      <th className="px-4 py-3 text-left text-slate-600 font-medium">Product</th>
-                      <th className="px-4 py-3 text-right text-slate-600 font-medium">Qty</th>
-                      <th className="px-4 py-3 text-right text-slate-600 font-medium">Selling Price</th>
-                      <th className="px-4 py-3 text-right text-slate-600 font-medium">Expected</th>
-                      <th className="px-4 py-3 text-left text-slate-600 font-medium">Order Date</th>
+                      <th>Order ID</th>
+                      <th>Platform</th>
+                      <th>Product</th>
+                      <th className="text-right">Qty</th>
+                      <th className="text-right">Selling Price</th>
+                      <th className="text-right">Expected</th>
+                      <th>Order Date</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {orders.length === 0 ? (
-                      <tr><td colSpan={7} className="text-center py-8 text-slate-400">No orders in this range</td></tr>
+                      <tr><td colSpan={7} className="text-center py-8 text-[#7A827D]">No orders in this range</td></tr>
                     ) : orders.map(o => (
-                      <tr key={o.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-2.5 font-mono text-xs text-slate-600">{o.external_order_id || `#${o.id}`}</td>
-                        <td className="px-4 py-2.5">
-                          <span className="text-xs font-medium px-2 py-0.5 rounded-full"
-                            style={{ background: (PLATFORM_COLORS[o.platform] || '#64748b') + '18', color: PLATFORM_COLORS[o.platform] || '#64748b' }}>
+                      <tr key={o.id}>
+                        <td className="font-mono text-xs text-[#7A827D]">{o.external_order_id || `#${o.id}`}</td>
+                        <td>
+                          <span className={`badge platform-${o.platform}`}>
                             {PLATFORM_LABELS[o.platform] || o.platform}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 max-w-40">
-                          <p className="truncate text-slate-700 text-xs">{o.product_name_resolved || o.product_name || '—'}</p>
+                        <td className="max-w-40">
+                          <p className="truncate text-[#26332F] text-xs font-medium">{o.product_name_resolved || o.product_name || '—'}</p>
                         </td>
-                        <td className="px-4 py-2.5 text-right text-slate-600">{o.quantity}</td>
-                        <td className="px-4 py-2.5 text-right text-slate-700">{fmt(o.unit_price)}</td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-slate-800">{fmt(o.expected_amount)}</td>
-                        <td className="px-4 py-2.5 text-xs text-slate-500">{o.order_date}</td>
+                        <td className="text-right text-[#7A827D] tabular-nums">{o.quantity}</td>
+                        <td className="text-right text-[#26332F] tabular-nums">{fmt(o.unit_price)}</td>
+                        <td className="text-right font-semibold text-[#26332F] tabular-nums">{fmt(o.expected_amount)}</td>
+                        <td className="text-xs text-[#7A827D] whitespace-nowrap">{o.order_date}</td>
                       </tr>
                     ))}
                   </tbody>
                   {orders.length > 0 && (
-                    <tfoot className="bg-slate-50 border-t border-slate-200">
+                    <tfoot className="bg-[#FAF9F5] border-t border-[#E9E5DB]">
                       <tr>
-                        <td colSpan={5} className="px-4 py-2.5 text-xs font-semibold text-slate-600">Total Expected from Orders</td>
-                        <td className="px-4 py-2.5 text-right font-bold text-slate-800">
+                        <td colSpan={5} className="px-4 py-3 text-xs font-semibold text-[#7A827D]">Total Expected from Orders</td>
+                        <td className="px-4 py-3 text-right font-semibold text-[#193C32] tabular-nums">
                           {fmt(orders.reduce((s, o) => s + parseFloat(o.expected_amount || 0), 0))}
                         </td>
                         <td />
@@ -422,53 +426,53 @@ function PlatformSettlementsTab() {
           wide
         >
           <div className="space-y-4">
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-700">
-              <strong>How this works:</strong> Enter the actual amount Flipkart (or another platform) transferred to your bank account, along with the date. You don't need to match it to individual orders — just log what came in.
+            <div className="bg-[#EEF3F0] border border-[#DCE8DC] rounded-xl p-3.5 text-xs text-[#26332F] leading-relaxed">
+              <strong>How this works:</strong> Enter the actual amount Flipkart (or another platform) transferred to your bank account, along with the date. You don&apos;t need to match it to individual orders — just log what came in.
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Platform *</label>
-                <select value={form.platform} onChange={e => setForm(f => ({ ...f, platform: e.target.value }))} className="input-field w-full">
+                <label className="label">Platform *</label>
+                <select value={form.platform} onChange={e => setForm(f => ({ ...f, platform: e.target.value }))} className="select">
                   {PLATFORMS.map(p => <option key={p} value={p}>{PLATFORM_LABELS[p]}</option>)}
                   <option value="manual">Manual / Other</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Date Received *</label>
+                <label className="label">Date Received *</label>
                 <input type="date" value={form.settlement_date}
                   onChange={e => setForm(f => ({ ...f, settlement_date: e.target.value }))}
-                  className="input-field w-full" />
+                  className="input" />
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Amount Received (₹) *</label>
+              <label className="label">Amount Received (₹) *</label>
               <input type="number" step="0.01" value={form.amount}
                 onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
-                className="input-field w-full text-lg font-semibold"
+                className="input text-lg font-semibold tabular-nums"
                 placeholder="e.g. 8500.00" autoFocus />
-              <p className="text-xs text-slate-400 mt-1">Enter the exact amount that hit your bank account</p>
+              <p className="text-xs text-[#7A827D] mt-1">Enter the exact amount that hit your bank account</p>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Reference No / UTR (optional)</label>
+              <label className="label">Reference No / UTR (optional)</label>
               <input type="text" value={form.reference_no}
                 onChange={e => setForm(f => ({ ...f, reference_no: e.target.value }))}
-                className="input-field w-full font-mono"
+                className="input font-mono"
                 placeholder="e.g. Flipkart Settlement ID, bank UTR, NEFT ref…" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Notes (optional)</label>
+              <label className="label">Notes (optional)</label>
               <textarea value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                rows={2} className="input-field w-full resize-none"
+                rows={2} className="input resize-none"
                 placeholder="e.g. Week of Aug 1-7, includes returns deducted, Flipkart commission ₹200 cut…" />
             </div>
-            <div className="flex gap-3 pt-2">
+            <div className="flex gap-3 pt-3 border-t border-[#E9E5DB]">
+              <button onClick={() => { setAddModal(false); setEditModal(null); }} className="btn-secondary flex-1">
+                Cancel
+              </button>
               <button onClick={handleSave} disabled={saving || !form.amount || !form.settlement_date}
                 className="btn-primary flex-1 disabled:opacity-50">
-                {saving ? 'Saving…' : editModal ? 'Save Changes' : '✅ Log Settlement'}
-              </button>
-              <button onClick={() => { setAddModal(false); setEditModal(null); }} className="btn-ghost flex-1">
-                Cancel
+                {saving ? 'Saving…' : editModal ? 'Save Changes' : 'Log Settlement'}
               </button>
             </div>
           </div>
@@ -541,85 +545,85 @@ function WorkerPayoutsTab() {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <SummaryCard label="Total Earned" value={fmt(summary?.total_earned)} sub="All payouts in period" color="violet" icon="💼" />
-        <SummaryCard label="Total Paid" value={fmt(summary?.total_paid)} sub="Marked as paid" color="emerald" icon="✅" />
-        <SummaryCard label="Pending Payouts" value={fmt(summary?.total_pending)} sub="Not yet paid out" color="amber" icon="⏳" />
+        <SummaryCard label="Total Earned" value={fmt(summary?.total_earned)} sub="All payouts in period" color="forest" icon={IconWorkers} />
+        <SummaryCard label="Total Paid" value={fmt(summary?.total_paid)} sub="Marked as paid" color="emerald" icon={IconCheck} />
+        <SummaryCard label="Pending Payouts" value={fmt(summary?.total_pending)} sub="Not yet paid out" color="amber" icon={IconPayments} />
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4">
-        <div className="flex flex-wrap gap-3 items-end">
+      <div className="card p-4">
+        <div className="flex flex-wrap gap-3.5 items-end">
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Status</label>
-            <select value={filterStatus} onChange={e => { setFilterStatus(e.target.value); setPage(0); }} className="input-field text-sm py-1.5 pr-8">
+            <label className="label">Status</label>
+            <select value={filterStatus} onChange={e => { setFilterStatus(e.target.value); setPage(0); }} className="select-sm w-36">
               <option value="">All</option>
               <option value="ordered">Ordered</option>
               <option value="paid">Paid</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Period From</label>
-            <input type="date" value={filterStart} onChange={e => { setFilterStart(e.target.value); setPage(0); }} className="input-field text-sm py-1.5" />
+            <label className="label">Period From</label>
+            <input type="date" value={filterStart} onChange={e => { setFilterStart(e.target.value); setPage(0); }} className="input input-sm" />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Period To</label>
-            <input type="date" value={filterEnd} onChange={e => { setFilterEnd(e.target.value); setPage(0); }} className="input-field text-sm py-1.5" />
+            <label className="label">Period To</label>
+            <input type="date" value={filterEnd} onChange={e => { setFilterEnd(e.target.value); setPage(0); }} className="input input-sm" />
           </div>
         </div>
       </div>
 
       {selected.size > 0 && (
-        <div className="bg-violet-50 border border-violet-200 rounded-xl p-3 flex items-center gap-3">
-          <span className="text-violet-700 font-medium text-sm">{selected.size} selected</span>
-          <button onClick={bulkMarkPaid} disabled={saving} className="btn-primary text-sm py-1.5 px-4 disabled:opacity-50">
-            {saving ? 'Saving…' : '✅ Mark All Paid'}
+        <div className="bg-[#142F28] text-white rounded-xl p-3.5 flex items-center gap-3 shadow-modal animate-fade-in">
+          <span className="font-medium text-sm">{selected.size} selected</span>
+          <button onClick={bulkMarkPaid} disabled={saving} className="bg-[#78947D] hover:bg-[#5E7A63] text-white text-xs font-semibold py-1.5 px-4 rounded-lg disabled:opacity-50">
+            {saving ? 'Saving…' : 'Mark All Paid'}
           </button>
-          <button onClick={() => setSelected(new Set())} className="btn-ghost text-sm py-1.5 px-3">Cancel</button>
+          <button onClick={() => setSelected(new Set())} className="text-[#A8BEA9] hover:text-white text-xs py-1.5 px-3">Cancel</button>
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="card p-0 overflow-hidden">
         {loading ? <Spinner /> : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200">
+              <table>
+                <thead>
                   <tr>
-                    <th className="px-4 py-3 text-left w-10">
-                      <input type="checkbox" checked={selected.size === payouts.length && payouts.length > 0} onChange={toggleAll} className="rounded" />
+                    <th className="w-10">
+                      <input type="checkbox" checked={selected.size === payouts.length && payouts.length > 0} onChange={toggleAll} className="rounded accent-[#193C32]" />
                     </th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Worker</th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Period</th>
-                    <th className="px-4 py-3 text-right text-slate-600 font-medium">Pieces</th>
-                    <th className="px-4 py-3 text-right text-slate-600 font-medium">Amount</th>
-                    <th className="px-4 py-3 text-center text-slate-600 font-medium">Status</th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Paid At</th>
-                    <th className="px-4 py-3 text-center text-slate-600 font-medium">Action</th>
+                    <th>Worker</th>
+                    <th>Period</th>
+                    <th className="text-right">Pieces</th>
+                    <th className="text-right">Amount</th>
+                    <th className="text-center">Status</th>
+                    <th>Paid At</th>
+                    <th className="text-center">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {payouts.length === 0 ? (
-                    <tr><td colSpan={8} className="text-center py-12 text-slate-400">No payouts found for this period</td></tr>
+                    <tr><td colSpan={8} className="text-center py-12 text-[#7A827D]">No payouts found for this period</td></tr>
                   ) : payouts.map(p => (
-                    <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3">
-                        <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} className="rounded" />
+                    <tr key={p.id}>
+                      <td>
+                        <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} className="rounded accent-[#193C32]" />
                       </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-800">{p.worker_name}</p>
-                        <p className="text-xs text-slate-400 capitalize">{p.wage_mode?.replace('_', ' ')}</p>
+                      <td>
+                        <p className="font-medium text-[#26332F]">{p.worker_name}</p>
+                        <p className="text-xs text-[#7A827D] capitalize">{p.wage_mode?.replace('_', ' ')}</p>
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">{p.period_start} → {p.period_end}</td>
-                      <td className="px-4 py-3 text-right text-slate-600">{p.pieces || 0}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-slate-800">{fmt(p.amount)}</td>
-                      <td className="px-4 py-3 text-center"><Badge status={p.status === 'paid' ? 'paid' : 'pending'} /></td>
-                      <td className="px-4 py-3 text-xs text-slate-500">
+                      <td className="text-xs text-[#7A827D] whitespace-nowrap">{p.period_start} → {p.period_end}</td>
+                      <td className="text-right text-[#26332F] tabular-nums">{p.pieces || 0}</td>
+                      <td className="text-right font-semibold text-[#193C32] tabular-nums">{fmt(p.amount)}</td>
+                      <td className="text-center"><Badge status={p.status === 'paid' ? 'paid' : 'pending'} /></td>
+                      <td className="text-xs text-[#7A827D] whitespace-nowrap">
                         {p.paid_at ? new Date(p.paid_at).toLocaleDateString('en-IN') : '—'}
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="text-center">
                         {p.status !== 'paid' && (
                           <button onClick={() => markPaid(p.id)} disabled={saving}
-                            className="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-lg transition-colors disabled:opacity-50">
+                            className="btn-secondary btn-sm text-xs py-1 px-3 disabled:opacity-50">
                             Mark Paid
                           </button>
                         )}
@@ -630,11 +634,11 @@ function WorkerPayoutsTab() {
               </table>
             </div>
             {total > LIMIT && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100">
-                <span className="text-xs text-slate-500">Showing {page * LIMIT + 1}–{Math.min((page + 1) * LIMIT, total)} of {total}</span>
+              <div className="flex items-center justify-between px-5 py-3.5 border-t border-[#E9E5DB] bg-[#FAF9F5]">
+                <span className="text-xs text-[#7A827D] tabular-nums">Showing {page * LIMIT + 1}–{Math.min((page + 1) * LIMIT, total)} of {total}</span>
                 <div className="flex gap-2">
-                  <button disabled={page === 0} onClick={() => setPage(p => p - 1)} className="btn-ghost text-xs py-1 px-3 disabled:opacity-40">← Prev</button>
-                  <button disabled={(page + 1) * LIMIT >= total} onClick={() => setPage(p => p + 1)} className="btn-ghost text-xs py-1 px-3 disabled:opacity-40">Next →</button>
+                  <button disabled={page === 0} onClick={() => setPage(p => p - 1)} className="btn-secondary btn-sm disabled:opacity-40">← Prev</button>
+                  <button disabled={(page + 1) * LIMIT >= total} onClick={() => setPage(p => p + 1)} className="btn-secondary btn-sm disabled:opacity-40">Next →</button>
                 </div>
               </div>
             )}
@@ -664,7 +668,6 @@ function MaterialExpensesTab() {
     amount: '', category: 'other', expense_date: today(),
     payment_method: 'cash', vendor: '', notes: '', payment_status: 'paid',
   });
-  const [deleting, setDeleting] = useState(null);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -736,83 +739,81 @@ function MaterialExpensesTab() {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <SummaryCard label="Total Material Spend" value={fmt(totalMaterials)} sub={`${fmt(matSummary?.total_pending)} pending`} color="blue" icon="🧶" />
-        <SummaryCard label="Total Other Expenses" value={fmt(totalOther)} sub={`${fmt(expSummary?.total_pending)} pending`} color="violet" icon="📋" />
-        <SummaryCard label="Total Pending to Suppliers" value={fmt(totalPending)} sub="Unpaid bills" color="amber" icon="⏳" />
+        <SummaryCard label="Total Material Spend" value={fmt(totalMaterials)} sub={`${fmt(matSummary?.total_pending)} pending`} color="blue" icon={IconMaterials} />
+        <SummaryCard label="Total Other Expenses" value={fmt(totalOther)} sub={`${fmt(expSummary?.total_pending)} pending`} color="forest" icon={IconExpenses} />
+        <SummaryCard label="Total Pending to Suppliers" value={fmt(totalPending)} sub="Unpaid bills" color="amber" icon={IconPayments} />
       </div>
 
       {/* Sub-tab filter bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4">
-        <div className="flex flex-wrap gap-3 items-end">
-          <div className="flex rounded-xl overflow-hidden border border-slate-200">
+      <div className="card p-4">
+        <div className="flex flex-wrap gap-3.5 items-end">
+          <div className="tab-group">
             {['materials', 'other'].map(t => (
               <button key={t} onClick={() => setSubTab(t)}
-                className={`px-4 py-2 text-sm font-medium transition-colors ${subTab === t ? 'bg-violet-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-                {t === 'materials' ? '🧶 Material Purchases' : '📋 Other Expenses'}
+                className={`tab-btn text-xs py-1.5 px-3.5 ${subTab === t ? 'active' : ''}`}>
+                {t === 'materials' ? 'Material Purchases' : 'Other Expenses'}
               </button>
             ))}
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Status</label>
-            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="input-field text-sm py-1.5 pr-8">
+            <label className="label">Status</label>
+            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="select-sm w-32">
               <option value="">All</option>
               <option value="paid">Paid</option>
               <option value="pending">Pending</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">From</label>
-            <input type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className="input-field text-sm py-1.5" />
+            <label className="label">From</label>
+            <input type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className="input input-sm" />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">To</label>
-            <input type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className="input-field text-sm py-1.5" />
+            <label className="label">To</label>
+            <input type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className="input input-sm" />
           </div>
           {subTab === 'other' && (
-            <button onClick={() => setExpModal(true)} className="btn-primary text-sm py-1.5 px-4 ml-auto">
-              + Add Expense
+            <button onClick={() => setExpModal(true)} className="btn-primary btn-sm ml-auto">
+              <IconPlus className="w-3.5 h-3.5" /> Add Expense
             </button>
           )}
         </div>
       </div>
 
       {loading ? <Spinner /> : (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="card p-0 overflow-hidden">
           {subTab === 'materials' ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200">
+              <table>
+                <thead>
                   <tr>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Material</th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Supplier</th>
-                    <th className="px-4 py-3 text-right text-slate-600 font-medium">Qty</th>
-                    <th className="px-4 py-3 text-right text-slate-600 font-medium">Total Cost</th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Purchase Date</th>
-                    <th className="px-4 py-3 text-center text-slate-600 font-medium">Payment</th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Paid Date</th>
-                    <th className="px-4 py-3 text-center text-slate-600 font-medium">Action</th>
+                    <th>Material</th>
+                    <th>Supplier</th>
+                    <th className="text-right">Qty</th>
+                    <th className="text-right">Total Cost</th>
+                    <th>Purchase Date</th>
+                    <th className="text-center">Payment</th>
+                    <th>Paid Date</th>
+                    <th className="text-center">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {materials.length === 0 ? (
-                    <tr><td colSpan={8} className="text-center py-12 text-slate-400">No purchases found</td></tr>
+                    <tr><td colSpan={8} className="text-center py-12 text-[#7A827D]">No purchases found</td></tr>
                   ) : materials.map(m => (
-                    <tr key={m.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-800">{m.material_name}</p>
-                        <p className="text-xs text-slate-400">{m.unit}</p>
+                    <tr key={m.id}>
+                      <td>
+                        <p className="font-medium text-[#26332F]">{m.material_name}</p>
+                        <p className="text-xs text-[#7A827D]">{m.unit}</p>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{m.supplier || '—'}</td>
-                      <td className="px-4 py-3 text-right text-slate-600">{m.quantity}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-slate-800">{fmt(m.total_cost)}</td>
-                      <td className="px-4 py-3 text-xs text-slate-600">{m.purchase_date}</td>
-                      <td className="px-4 py-3 text-center"><Badge status={m.payment_status || 'paid'} /></td>
-                      <td className="px-4 py-3 text-xs text-slate-500">{m.payment_date || '—'}</td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="text-[#7A827D]">{m.supplier || '—'}</td>
+                      <td className="text-right tabular-nums text-[#26332F]">{m.quantity}</td>
+                      <td className="text-right font-semibold text-[#26332F] tabular-nums">{fmt(m.total_cost)}</td>
+                      <td className="text-xs text-[#7A827D] whitespace-nowrap">{m.purchase_date}</td>
+                      <td className="text-center"><Badge status={m.payment_status || 'paid'} /></td>
+                      <td className="text-xs text-[#7A827D] whitespace-nowrap">{m.payment_date || '—'}</td>
+                      <td className="text-center">
                         <button onClick={() => toggleMatPayment(m)}
-                          className={`text-xs px-3 py-1 rounded-lg border transition-colors ${m.payment_status === 'paid'
-                            ? 'bg-slate-50 hover:bg-slate-100 text-slate-500 border-slate-200'
-                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'}`}>
+                          className={`btn-sm text-xs px-3 py-1 ${m.payment_status === 'paid' ? 'btn-secondary' : 'btn-primary'}`}>
                           {m.payment_status === 'paid' ? 'Mark Pending' : 'Mark Paid'}
                         </button>
                       </td>
@@ -823,44 +824,44 @@ function MaterialExpensesTab() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200">
+              <table>
+                <thead>
                   <tr>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Category</th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Vendor</th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Notes</th>
-                    <th className="px-4 py-3 text-right text-slate-600 font-medium">Amount</th>
-                    <th className="px-4 py-3 text-left text-slate-600 font-medium">Date</th>
-                    <th className="px-4 py-3 text-center text-slate-600 font-medium">Payment</th>
-                    <th className="px-4 py-3 text-center text-slate-600 font-medium">Actions</th>
+                    <th>Category</th>
+                    <th>Vendor</th>
+                    <th>Notes</th>
+                    <th className="text-right">Amount</th>
+                    <th>Date</th>
+                    <th className="text-center">Payment</th>
+                    <th className="text-center">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {expenses.length === 0 ? (
-                    <tr><td colSpan={7} className="text-center py-12 text-slate-400">No expenses found — click "+ Add Expense" to log one</td></tr>
+                    <tr><td colSpan={7} className="text-center py-12 text-[#7A827D]">No expenses found — click &quot;+ Add Expense&quot; to log one</td></tr>
                   ) : expenses.map(e => {
                     const catMeta = EXPENSE_CATEGORIES.find(c => c.id === e.category) || { label: e.category };
                     return (
-                      <tr key={e.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-3">
-                          <span className="text-xs font-medium bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">{catMeta.label}</span>
+                      <tr key={e.id}>
+                        <td>
+                          <span className="badge bg-[#F3F7F3] text-[#193C32] border border-[#DCE8DC]">{catMeta.label}</span>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{e.vendor || '—'}</td>
-                        <td className="px-4 py-3 text-slate-500 text-xs max-w-40">
+                        <td className="text-[#26332F] font-medium">{e.vendor || '—'}</td>
+                        <td className="text-[#7A827D] text-xs max-w-40">
                           <span className="truncate block">{e.notes || '—'}</span>
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-800">{fmt(e.amount)}</td>
-                        <td className="px-4 py-3 text-xs text-slate-600">{e.expense_date}</td>
-                        <td className="px-4 py-3 text-center"><Badge status={e.payment_status || 'paid'} /></td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="text-right font-semibold text-[#26332F] tabular-nums">{fmt(e.amount)}</td>
+                        <td className="text-xs text-[#7A827D] whitespace-nowrap">{e.expense_date}</td>
+                        <td className="text-center"><Badge status={e.payment_status || 'paid'} /></td>
+                        <td className="text-center">
                           <div className="flex items-center justify-center gap-2">
                             <button onClick={() => toggleExpPayment(e)}
-                              className={`text-xs px-2 py-1 rounded-lg border transition-colors ${e.payment_status === 'paid'
-                                ? 'bg-slate-50 hover:bg-slate-100 text-slate-500 border-slate-200'
-                                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'}`}>
+                              className={`btn-sm text-xs px-2.5 py-1 ${e.payment_status === 'paid' ? 'btn-secondary' : 'btn-primary'}`}>
                               {e.payment_status === 'paid' ? 'Pending' : 'Paid'}
                             </button>
-                            <button onClick={() => deleteExpense(e.id)} className="text-xs text-rose-500 hover:text-rose-700 px-1">🗑</button>
+                            <button onClick={() => deleteExpense(e.id)} className="btn-ghost btn-sm p-1.5 text-[#9E4A30] hover:bg-[#FDF4F0]">
+                              <IconTrash className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -877,67 +878,67 @@ function MaterialExpensesTab() {
       {expModal && (
         <Modal title="Log New Expense" onClose={() => setExpModal(false)}>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Amount (₹) *</label>
+                <label className="label">Amount (₹) *</label>
                 <input type="number" step="0.01" value={expForm.amount}
                   onChange={e => setExpForm(f => ({ ...f, amount: e.target.value }))}
-                  className="input-field w-full" placeholder="0.00" />
+                  className="input tabular-nums" placeholder="0.00" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Date *</label>
+                <label className="label">Date *</label>
                 <input type="date" value={expForm.expense_date}
                   onChange={e => setExpForm(f => ({ ...f, expense_date: e.target.value }))}
-                  className="input-field w-full" />
+                  className="input" />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
+                <label className="label">Category</label>
                 <select value={expForm.category} onChange={e => setExpForm(f => ({ ...f, category: e.target.value }))}
-                  className="input-field w-full">
+                  className="select">
                   {EXPENSE_CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Payment Method</label>
+                <label className="label">Payment Method</label>
                 <select value={expForm.payment_method} onChange={e => setExpForm(f => ({ ...f, payment_method: e.target.value }))}
-                  className="input-field w-full">
+                  className="select">
                   {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m.replace('_', ' ')}</option>)}
                 </select>
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Vendor / Supplier</label>
+              <label className="label">Vendor / Supplier</label>
               <input type="text" value={expForm.vendor}
                 onChange={e => setExpForm(f => ({ ...f, vendor: e.target.value }))}
-                className="input-field w-full" placeholder="e.g. Amazon, Local market…" />
+                className="input" placeholder="e.g. Amazon, Local market…" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Description / Notes</label>
+              <label className="label">Description / Notes</label>
               <textarea value={expForm.notes}
                 onChange={e => setExpForm(f => ({ ...f, notes: e.target.value }))}
-                rows={2} className="input-field w-full resize-none"
+                rows={2} className="input resize-none"
                 placeholder="e.g. Glue gun repair, bubble wrap, shipping labels…" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Payment Status</label>
+              <label className="label">Payment Status</label>
               <div className="flex gap-3">
                 {['paid', 'pending'].map(s => (
-                  <label key={s} className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors ${expForm.payment_status === s ? 'border-violet-400 bg-violet-50 text-violet-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+                  <label key={s} className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border cursor-pointer transition-colors ${expForm.payment_status === s ? 'border-[#193C32] bg-[#F3F7F3] text-[#193C32] font-semibold' : 'border-[#E9E5DB] text-[#7A827D] hover:bg-[#FAF9F5]'}`}>
                     <input type="radio" name="pay_status" value={s} checked={expForm.payment_status === s}
                       onChange={() => setExpForm(f => ({ ...f, payment_status: s }))} className="sr-only" />
-                    <span className="text-sm font-medium capitalize">{s}</span>
+                    <span className="text-sm capitalize">{s}</span>
                   </label>
                 ))}
               </div>
             </div>
-            <div className="flex gap-3 pt-2">
+            <div className="flex gap-3 pt-3 border-t border-[#E9E5DB]">
+              <button onClick={() => setExpModal(false)} className="btn-secondary flex-1">Cancel</button>
               <button onClick={saveExpense} disabled={saving || !expForm.amount || !expForm.expense_date}
                 className="btn-primary flex-1 disabled:opacity-50">
                 {saving ? 'Saving…' : 'Save Expense'}
               </button>
-              <button onClick={() => setExpModal(false)} className="btn-ghost flex-1">Cancel</button>
             </div>
           </div>
         </Modal>
@@ -952,10 +953,10 @@ function MaterialExpensesTab() {
 const CUSTOM_TOOLTIP = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-3 text-xs">
-      <p className="font-semibold text-slate-700 mb-2">{label}</p>
+    <div className="bg-white border border-[#E9E5DB] rounded-xl shadow-modal p-3 text-xs">
+      <p className="font-semibold text-[#26332F] mb-1.5">{label}</p>
       {payload.map(p => (
-        <p key={p.dataKey} style={{ color: p.color }}>
+        <p key={p.dataKey} style={{ color: p.color }} className="font-medium tabular-nums">
           {p.name}: ₹{Number(p.value || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
         </p>
       ))}
@@ -989,108 +990,118 @@ function OverviewTab() {
   return (
     <div className="space-y-6">
       {/* Date Controls */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4">
-        <div className="flex flex-wrap gap-3 items-end">
+      <div className="card p-4">
+        <div className="flex flex-wrap gap-3.5 items-end">
           <div>
-            <label className="block text-xs text-slate-500 mb-1">From</label>
-            <input type="date" value={start} onChange={e => setStart(e.target.value)} className="input-field text-sm py-1.5" />
+            <label className="label">From</label>
+            <input type="date" value={start} onChange={e => setStart(e.target.value)} className="input input-sm" />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">To</label>
-            <input type="date" value={end} onChange={e => setEnd(e.target.value)} className="input-field text-sm py-1.5" />
+            <label className="label">To</label>
+            <input type="date" value={end} onChange={e => setEnd(e.target.value)} className="input input-sm" />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Group Chart By</label>
-            <select value={groupBy} onChange={e => setGroupBy(e.target.value)} className="input-field text-sm py-1.5 pr-8">
+            <label className="label">Group Chart By</label>
+            <select value={groupBy} onChange={e => setGroupBy(e.target.value)} className="select-sm w-32">
               <option value="month">Monthly</option>
               <option value="week">Weekly</option>
             </select>
           </div>
-          <button onClick={fetch} className="btn-primary text-sm py-1.5 px-4">Refresh</button>
+          <button onClick={fetch} className="btn-primary btn-sm">Refresh</button>
         </div>
       </div>
 
       {loading ? <Spinner /> : !data ? (
-        <div className="text-center py-16 text-slate-400">Failed to load overview</div>
+        <div className="card text-center py-16 text-[#7A827D]">Failed to load overview</div>
       ) : (
         <>
-          {/* 6 Metric Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <SummaryCard label="Total Received" value={fmt(data.total_received)} sub={`${fmt(data.total_pending_receivable)} still pending`} color="emerald" icon="📥" />
-            <SummaryCard label="Pending Receivable" value={fmt(data.total_pending_receivable)} sub="Expected but not yet received" color="amber" icon="⏳" />
-            <SummaryCard label="Paid to Workers" value={fmt(data.total_paid_workers)} sub={`${fmt(data.total_pending_workers)} pending`} color="violet" icon="👷" />
-            <SummaryCard label="Pending to Workers" value={fmt(data.total_pending_workers)} sub="Payouts not yet disbursed" color="rose" icon="💸" />
-            <SummaryCard label="Materials & Expenses" value={fmt(data.total_spent)} sub={`${fmt(data.total_pending_outgoing)} pending to suppliers`} color="blue" icon="🧶" />
-            <SummaryCard label="Pending to Suppliers" value={fmt(data.total_pending_outgoing)} sub="Unpaid material bills" color="slate" icon="📋" />
+            <SummaryCard label="Total Received" value={fmt(data.total_received)} sub={`${fmt(data.total_pending_receivable)} still pending`} color="emerald" icon={IconCheck} />
+            <SummaryCard label="Pending Receivable" value={fmt(data.total_pending_receivable)} sub="Expected but not yet received" color="amber" icon={IconPayments} />
+            <SummaryCard label="Paid to Workers" value={fmt(data.total_paid_workers)} sub={`${fmt(data.total_pending_workers)} pending`} color="forest" icon={IconWorkers} />
+            <SummaryCard label="Pending to Workers" value={fmt(data.total_pending_workers)} sub="Payouts not yet disbursed" color="rose" icon={IconExpenses} />
+            <SummaryCard label="Materials & Expenses" value={fmt(data.total_spent)} sub={`${fmt(data.total_pending_outgoing)} pending to suppliers`} color="blue" icon={IconMaterials} />
+            <SummaryCard label="Pending to Suppliers" value={fmt(data.total_pending_outgoing)} sub="Unpaid material bills" color="slate" icon={IconReports} />
           </div>
 
           {/* Net Cash Position */}
-          <div className={`rounded-2xl p-6 border-2 ${netColor === 'emerald' ? 'border-emerald-300 bg-emerald-50' : netColor === 'rose' ? 'border-rose-300 bg-rose-50' : 'border-slate-300 bg-slate-50'}`}>
-            <div className="flex items-start justify-between flex-wrap gap-4">
+          <div className={`rounded-2xl p-6 border ${
+            netColor === 'emerald' ? 'border-[#78947D]/45 bg-[#F3F7F3]' :
+            netColor === 'rose' ? 'border-[#D97757]/45 bg-[#FDF4F0]' :
+            'border-[#E9E5DB] bg-white'
+          }`}>
+            <div className="flex items-start justify-between flex-wrap gap-6">
               <div>
-                <h3 className="text-sm font-semibold text-slate-600 uppercase tracking-wide mb-1">Net Cash Position</h3>
-                <p className={`text-4xl font-bold ${netColor === 'emerald' ? 'text-emerald-700' : netColor === 'rose' ? 'text-rose-700' : 'text-slate-700'}`}>
+                <h3 className="text-xs font-semibold text-[#7A827D] uppercase tracking-wider mb-1.5">Net Cash Position</h3>
+                <p className={`text-3xl sm:text-4xl font-semibold tabular-nums ${
+                  netColor === 'emerald' ? 'text-[#193C32]' : netColor === 'rose' ? 'text-[#9E4A30]' : 'text-[#26332F]'
+                }`}>
                   {fmt(data.net_cash_position)}
                 </p>
               </div>
-              <div className="text-xs text-slate-500 bg-white rounded-xl border border-slate-200 p-3 max-w-xs">
-                <p className="font-semibold text-slate-700 mb-2">Formula</p>
+              <div className="text-xs text-[#7A827D] bg-white rounded-xl border border-[#E9E5DB] p-4 max-w-xs space-y-1">
+                <p className="font-semibold text-[#26332F] mb-2">Formula</p>
                 <p>Total Received from Platforms</p>
-                <p className="text-rose-500">− Total Paid to Workers</p>
-                <p className="text-rose-500">− Total Materials Paid</p>
-                <p className="text-rose-500">− Total Other Expenses Paid</p>
-                <div className="border-t border-slate-200 mt-2 pt-2 font-semibold text-slate-700">= Net Cash Position</div>
-                <p className="text-slate-400 mt-1 text-[10px]">Excludes pending/unpaid amounts on all sides.</p>
+                <p className="text-[#9E4A30]">− Total Paid to Workers</p>
+                <p className="text-[#9E4A30]">− Total Materials Paid</p>
+                <p className="text-[#9E4A30]">− Total Other Expenses Paid</p>
+                <div className="border-t border-[#E9E5DB] mt-2 pt-2 font-semibold text-[#26332F]">= Net Cash Position</div>
+                <p className="text-[#969D98] mt-1 text-[10px]">Excludes pending/unpaid amounts on all sides.</p>
               </div>
             </div>
           </div>
 
           {/* Chart */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <h3 className="font-semibold text-slate-700 mb-4">Money In vs Money Out</h3>
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h3 className="section-title">Money In vs Money Out</h3>
+                <p className="text-xs text-[#7A827D] mt-0.5">Actual cash inflows compared against outflows</p>
+              </div>
+            </div>
             {data.chart_data?.length === 0 ? (
-              <div className="text-center py-12 text-slate-400">No chart data for this range</div>
+              <div className="text-center py-12 text-[#7A827D] text-sm">No chart data for this range</div>
             ) : (
               <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={data.chart_data} margin={{ top: 4, right: 16, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#64748b' }} />
-                  <YAxis tickFormatter={v => '₹' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v)} tick={{ fontSize: 11, fill: '#64748b' }} />
-                  <Tooltip content={<CUSTOM_TOOLTIP />} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="money_in" name="Money In" fill="#10b981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="money_out" name="Money Out" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+                <BarChart data={data.chart_data} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#EFECE3" vertical={false} />
+                  <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#7A827D' }} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={v => '₹' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v)} tick={{ fontSize: 11, fill: '#7A827D' }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<CUSTOM_TOOLTIP />} cursor={{ fill: '#F7F6F1' }} />
+                  <Legend wrapperStyle={{ fontSize: 12, color: '#26332F' }} />
+                  <Bar dataKey="money_in" name="Money In" fill="#193C32" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="money_out" name="Money Out" fill="#D97757" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
           </div>
 
           {/* Breakdown Table */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <h3 className="font-semibold text-slate-700 mb-4">Detailed Breakdown</h3>
+          <div className="card">
+            <h3 className="section-title mb-4">Detailed Breakdown</h3>
             <table className="w-full text-sm">
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#F1EFE8]">
                 {[
-                  { label: 'Total Expected from Platforms', value: data.total_expected, cls: 'text-slate-800' },
-                  { label: 'Total Received from Platforms', value: data.total_received, cls: 'text-emerald-700 font-semibold' },
-                  { label: 'Pending Receivable (platforms)', value: data.total_pending_receivable, cls: 'text-amber-600' },
+                  { label: 'Total Expected from Platforms', value: data.total_expected, cls: 'text-[#26332F]' },
+                  { label: 'Total Received from Platforms', value: data.total_received, cls: 'text-[#193C32] font-semibold' },
+                  { label: 'Pending Receivable (platforms)', value: data.total_pending_receivable, cls: 'text-[#8F6230]' },
                   null,
-                  { label: 'Total Paid to Workers', value: data.total_paid_workers, cls: 'text-rose-600' },
-                  { label: 'Pending to Workers', value: data.total_pending_workers, cls: 'text-amber-600' },
+                  { label: 'Total Paid to Workers', value: data.total_paid_workers, cls: 'text-[#9E4A30]' },
+                  { label: 'Pending to Workers', value: data.total_pending_workers, cls: 'text-[#8F6230]' },
                   null,
-                  { label: 'Total Materials Paid', value: data.total_materials_paid, cls: 'text-rose-600' },
-                  { label: 'Materials Pending', value: data.total_materials_pending, cls: 'text-amber-600' },
+                  { label: 'Total Materials Paid', value: data.total_materials_paid, cls: 'text-[#9E4A30]' },
+                  { label: 'Materials Pending', value: data.total_materials_pending, cls: 'text-[#8F6230]' },
                   null,
-                  { label: 'Other Expenses Paid', value: data.total_other_paid, cls: 'text-rose-600' },
-                  { label: 'Other Expenses Pending', value: data.total_other_pending, cls: 'text-amber-600' },
+                  { label: 'Other Expenses Paid', value: data.total_other_paid, cls: 'text-[#9E4A30]' },
+                  { label: 'Other Expenses Pending', value: data.total_other_pending, cls: 'text-[#8F6230]' },
                   null,
-                  { label: '🟢 Net Cash Position', value: data.net_cash_position, cls: `font-bold text-lg ${data.net_cash_position >= 0 ? 'text-emerald-700' : 'text-rose-700'}` },
+                  { label: 'Net Cash Position', value: data.net_cash_position, cls: `font-semibold text-lg ${data.net_cash_position >= 0 ? 'text-[#193C32]' : 'text-[#9E4A30]'}` },
                 ].map((row, i) => row === null ? (
-                  <tr key={`sep-${i}`}><td colSpan={2} className="py-1" /></tr>
+                  <tr key={`sep-${i}`}><td colSpan={2} className="py-1 bg-[#FAF9F5]/60" /></tr>
                 ) : (
-                  <tr key={row.label} className="hover:bg-slate-50">
-                    <td className="py-2 pr-4 text-slate-600">{row.label}</td>
-                    <td className={`py-2 text-right ${row.cls}`}>{fmt(row.value)}</td>
+                  <tr key={row.label}>
+                    <td className="py-2.5 pr-4 text-[#7A827D]">{row.label}</td>
+                    <td className={`py-2.5 text-right tabular-nums ${row.cls}`}>{fmt(row.value)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1106,51 +1117,41 @@ function OverviewTab() {
 // MAIN PAGE
 // ─────────────────────────────────────────────────────────────────────────────
 const TABS = [
-  { id: 'settlements', label: 'Platform Settlements', icon: '📥' },
-  { id: 'payouts', label: 'Worker Payouts', icon: '👷' },
-  { id: 'expenses', label: 'Material & Expenses', icon: '🧾' },
-  { id: 'overview', label: 'Overview', icon: '📊' },
+  { id: 'settlements', label: 'Platform Settlements' },
+  { id: 'payouts', label: 'Worker Payouts' },
+  { id: 'expenses', label: 'Material & Expenses' },
+  { id: 'overview', label: 'Overview' },
 ];
 
 export default function PaymentsPage() {
   const [activeTab, setActiveTab] = useState('overview');
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <span className="text-3xl">💰</span> Payments
-          </h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Track all money in &amp; out — platform settlements, worker payouts, and expenses
-          </p>
-        </div>
-        <div className="bg-amber-50 border border-amber-200 text-amber-700 text-xs px-3 py-1.5 rounded-full font-medium flex items-center gap-1.5">
-          <span>🔒</span> Owner/Admin only
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Payments"
+        subtitle="Track all money in & out — platform settlements, worker payouts, and expenses"
+        actions={
+          <div className="bg-[#FBF6EF] border border-[#C99558]/40 text-[#8F6230] text-xs px-3 py-1.5 rounded-full font-medium flex items-center gap-1.5">
+            <IconLock className="w-3.5 h-3.5" />
+            <span>Owner / Admin only</span>
+          </div>
+        }
+      />
 
       {/* Tabs */}
-      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
+      <div className="tab-group">
         {TABS.map(t => (
           <button
             key={t.id}
             onClick={() => setActiveTab(t.id)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
-              activeTab === t.id
-                ? 'bg-white text-violet-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-800 hover:bg-white/60'
-            }`}
+            className={`tab-btn ${activeTab === t.id ? 'active' : ''}`}
           >
-            <span>{t.icon}</span>
             {t.label}
           </button>
         ))}
       </div>
 
-      {/* Tab Content */}
       {activeTab === 'settlements' && <PlatformSettlementsTab />}
       {activeTab === 'payouts' && <WorkerPayoutsTab />}
       {activeTab === 'expenses' && <MaterialExpensesTab />}

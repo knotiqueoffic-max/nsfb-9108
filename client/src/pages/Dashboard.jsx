@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart, Bar, PieChart, Pie, Cell,
@@ -9,38 +9,56 @@ import api from '../api/index.js';
 import { useAuthStore } from '../store/auth';
 import OnboardingChecklist from '../components/OnboardingChecklist';
 import { formatCurrency, formatDate, today, daysAgo } from '../utils/index.js';
+import { Spinner, PageHeader } from '../components/UI/Primitives';
+import {
+  IconOrders,
+  IconPayments,
+  IconReports,
+  IconProduction,
+  IconExpenses,
+  IconAlert,
+  IconCheck,
+  IconTodos,
+} from '../components/UI/Icons';
 
 const PLATFORM_COLORS = {
-  flipkart: '#f59e0b', meesho: '#ec4899', myntra: '#f97316',
-  etsy: '#d97706', amazon: '#3b82f6', manual: '#94a3b8',
+  flipkart: '#C99558',
+  meesho: '#B86B6B',
+  myntra: '#D97757',
+  etsy: '#8F6230',
+  amazon: '#4E7469',
+  manual: '#7A827D',
 };
 
-function Spinner() {
-  return (
-    <div className="flex items-center justify-center py-20">
-      <div className="w-8 h-8 border-4 border-purple-200 border-t-purple-600 rounded-full animate-spin" />
-    </div>
-  );
-}
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: '#FFFFFF',
+  border: '1px solid #E9E5DB',
+  borderRadius: '12px',
+  boxShadow: '0 8px 24px -6px rgba(20, 47, 40, 0.12)',
+  fontSize: '12px',
+  color: '#26332F',
+};
 
-function KpiCard({ label, value, sub, icon, color = 'violet' }) {
-  const colorMap = {
-    violet: 'bg-purple-50 text-purple-600',
-    amber: 'bg-amber-50 text-amber-600',
-    emerald: 'bg-emerald-50 text-emerald-600',
-    rose: 'bg-rose-50 text-rose-600',
-    blue: 'bg-blue-50 text-blue-600',
+function KpiCard({ label, value, sub, icon: Icon, tone = 'forest' }) {
+  const toneMap = {
+    forest: 'bg-[#DCE8DC]/55 text-[#193C32] border-[#DCE8DC]',
+    sage: 'bg-[#F3F7F3] text-[#475E4B] border-[#DCE8DC]',
+    gold: 'bg-[#FBF6EF] text-[#8F6230] border-[#F5E9D6]',
+    terracotta: 'bg-[#FDF4F0] text-[#9E4A30] border-[#FAE4DC]',
   };
+
   return (
-    <div className="stat-card">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="stat-label">{label}</p>
-          <p className="stat-value mt-1">{value}</p>
-          {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
+    <div className="stat-card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="stat-label truncate">{label}</p>
+          <p className="stat-value mt-2 truncate">{value}</p>
         </div>
-        <span className={`text-2xl p-2 rounded-xl ${colorMap[color] || colorMap.violet}`}>{icon}</span>
+        <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${toneMap[tone] || toneMap.forest}`}>
+          <Icon className="w-[18px] h-[18px]" />
+        </span>
       </div>
+      {sub && <p className="text-xs text-[#7A827D] mt-2 truncate">{sub}</p>}
     </div>
   );
 }
@@ -58,17 +76,30 @@ function WorkerDashboard({ user }) {
 
   return (
     <div className="space-y-6">
-      <div className="card bg-purple-50 border-purple-100">
-        <p className="text-purple-700 font-medium">👋 Welcome back, {user?.name}!</p>
-        <p className="text-slate-500 text-sm mt-1">Log your daily production under the Production section.</p>
+      <div className="card p-6 bg-white border-[#E9E5DB] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#193C32] bg-[#DCE8DC]/60 px-2.5 py-0.5 rounded-full">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#193C32]" />
+            Artisan Workspace
+          </span>
+          <p className="text-[#26332F] font-semibold text-lg mt-2">Welcome back, {user?.name}</p>
+          <p className="text-[#7A827D] text-sm mt-0.5">Log and track your daily production under the Production section.</p>
+        </div>
+        <Link to="/production" className="btn-primary btn-sm shrink-0 self-start sm:self-center">
+          Open Production Log
+        </Link>
       </div>
 
       {/* Earnings / Payouts Section */}
-      <div className="card border-emerald-100 bg-emerald-50/20">
+      <div className="card">
         <div className="card-header">
-          <h2 className="font-semibold text-emerald-800 flex items-center gap-2">
-            <span>💸</span> My Earnings & Payouts
-          </h2>
+          <div>
+            <h2 className="section-title flex items-center gap-2">
+              <IconPayments className="w-4 h-4 text-[#193C32]" />
+              My Earnings & Payouts
+            </h2>
+            <p className="text-xs text-[#7A827D] mt-0.5">Summary of generated payout periods and disbursement statuses</p>
+          </div>
         </div>
         {payoutsLoading ? <Spinner /> : (
           <div className="table-wrapper">
@@ -78,25 +109,30 @@ function WorkerDashboard({ user }) {
               </thead>
               <tbody>
                 {(!payouts || payouts.length === 0)
-                  ? <tr><td colSpan={6} className="text-center text-slate-400 py-8">No payouts generated yet.</td></tr>
+                  ? <tr><td colSpan={6} className="text-center text-[#7A827D] py-10">No payouts generated yet.</td></tr>
                   : payouts.map(p => (
                     <tr key={p.id}>
-                      <td className="font-medium text-slate-700">
+                      <td className="font-medium text-[#26332F] whitespace-nowrap">
                         {formatDate(p.period_start)} – {formatDate(p.period_end)}
                       </td>
-                      <td>{p.pieces || 0}</td>
-                      <td>{p.hours || 0}</td>
-                      <td>{p.days || 0}</td>
-                      <td className="font-bold text-emerald-700">{formatCurrency(p.amount)}</td>
+                      <td className="tabular-nums">{p.pieces || 0}</td>
+                      <td className="tabular-nums">{p.hours || 0}</td>
+                      <td className="tabular-nums">{p.days || 0}</td>
+                      <td className="font-semibold text-[#193C32] tabular-nums">{formatCurrency(p.amount)}</td>
                       <td>
                         <span className={`badge ${
-                          p.status === 'paid' ? 'bg-emerald-100 text-emerald-700' :
-                          p.status === 'ordered' ? 'bg-amber-100 text-amber-700' :
-                          'bg-blue-100 text-blue-700'
+                          p.status === 'paid' ? 'bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/30' :
+                          p.status === 'ordered' ? 'bg-[#FBF6EF] text-[#8F6230] border border-[#C99558]/35' :
+                          'bg-[#EEF3F0] text-[#26332F] border border-[#78947D]/30'
                         }`}>
-                          {p.status === 'paid' ? '✅ Paid' :
-                           p.status === 'ordered' ? '⏳ Pending' :
-                           '📥 Received'}
+                          <span className={`w-1.5 h-1.5 rounded-full ${
+                            p.status === 'paid' ? 'bg-[#193C32]' :
+                            p.status === 'ordered' ? 'bg-[#C99558]' :
+                            'bg-[#78947D]'
+                          }`} />
+                          {p.status === 'paid' ? 'Paid' :
+                           p.status === 'ordered' ? 'Pending' :
+                           'Received'}
                         </span>
                       </td>
                     </tr>
@@ -110,7 +146,10 @@ function WorkerDashboard({ user }) {
 
       <div className="card">
         <div className="card-header">
-          <h2 className="font-semibold text-slate-800">My Recent Production</h2>
+          <div>
+            <h2 className="section-title">My Recent Production</h2>
+            <p className="text-xs text-[#7A827D] mt-0.5">Latest logged craft entries and piece counts</p>
+          </div>
         </div>
         {isLoading ? <Spinner /> : (
           <div className="table-wrapper">
@@ -120,14 +159,18 @@ function WorkerDashboard({ user }) {
               </thead>
               <tbody>
                 {(!data?.entries || data.entries.length === 0)
-                  ? <tr><td colSpan={5} className="text-center text-slate-400 py-8">No production entries logged yet.</td></tr>
+                  ? <tr><td colSpan={5} className="text-center text-[#7A827D] py-10">No production entries logged yet.</td></tr>
                   : data.entries.map(e => (
                     <tr key={e.id}>
-                      <td className="font-medium">{formatDate(e.production_date)}</td>
-                      <td className="font-medium">{e.product_name}</td>
-                      <td className="font-semibold">{e.quantity}</td>
-                      <td>{e.defect_count ? <span className="badge bg-red-50 text-red-600">{e.defect_count}</span> : '—'}</td>
-                      <td className="text-slate-400 text-xs">{e.notes || '—'}</td>
+                      <td className="font-medium whitespace-nowrap">{formatDate(e.production_date)}</td>
+                      <td className="font-medium text-[#26332F]">{e.product_name}</td>
+                      <td className="font-semibold tabular-nums">{e.quantity}</td>
+                      <td>
+                        {e.defect_count
+                          ? <span className="badge bg-[#FDF4F0] text-[#9E4A30] border border-[#D97757]/30 tabular-nums">{e.defect_count}</span>
+                          : <span className="text-[#969D98]">—</span>}
+                      </td>
+                      <td className="text-[#7A827D] text-xs">{e.notes || '—'}</td>
                     </tr>
                   ))
                 }
@@ -160,9 +203,9 @@ function AdminDashboard() {
     queryFn: () => api.get('/stock/finished-goods', { params: { low_stock: 'true' } }).then(r => r.data),
   });
 
-  if (isLoading) return <Spinner />;
+  if (isLoading) return <Spinner label="Loading dashboard metrics..." />;
   if (isError) return (
-    <div className="card text-center py-12 text-rose-500 font-medium">
+    <div className="card text-center py-12 border-[#F2CFC2] bg-[#FDF4F0] text-[#9E4A30] font-medium">
       Failed to load dashboard data. Please refresh the page.
     </div>
   );
@@ -184,7 +227,7 @@ function AdminDashboard() {
   const platformChartData = (revenue_by_platform || []).map(p => ({
     name: p.platform.charAt(0).toUpperCase() + p.platform.slice(1),
     value: parseFloat(p.revenue || 0),
-    fill: PLATFORM_COLORS[p.platform] ?? '#94a3b8',
+    fill: PLATFORM_COLORS[p.platform] ?? '#7A827D',
   }));
 
   const trendData = (production_trend || []).map(t => ({
@@ -192,59 +235,54 @@ function AdminDashboard() {
     pieces: parseInt(t.quantity || 0),
   }));
 
+  const presets = [
+    { label: '7 Days', days: 7 },
+    { label: '30 Days', days: 30 },
+    { label: '90 Days', days: 90 },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Date Selection Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-white border border-slate-100 rounded-2xl shadow-sm">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-700">Filter Period:</span>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => { setStartDate(daysAgo(7)); setEndDate(today()); }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition-all ${
-                startDate === daysAgo(7) && endDate === today()
-                  ? 'bg-purple-600 border-purple-600 text-white'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              7 Days
-            </button>
-            <button
-              onClick={() => { setStartDate(daysAgo(30)); setEndDate(today()); }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition-all ${
-                startDate === daysAgo(30) && endDate === today()
-                  ? 'bg-purple-600 border-purple-600 text-white'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              30 Days
-            </button>
-            <button
-              onClick={() => { setStartDate(daysAgo(90)); setEndDate(today()); }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition-all ${
-                startDate === daysAgo(90) && endDate === today()
-                  ? 'bg-purple-600 border-purple-600 text-white'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              90 Days
-            </button>
+      <div className="card p-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs font-medium text-[#7A827D]">Reporting Period</span>
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F7F6F1] border border-[#E9E5DB]">
+            {presets.map((preset) => {
+              const active = startDate === daysAgo(preset.days) && endDate === today();
+              return (
+                <button
+                  key={preset.days}
+                  type="button"
+                  onClick={() => { setStartDate(daysAgo(preset.days)); setEndDate(today()); }}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all ${
+                    active
+                      ? 'bg-[#193C32] text-white shadow-sm'
+                      : 'text-[#7A827D] hover:text-[#26332F] hover:bg-white/60'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-slate-400 font-medium">From</span>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="text-[#7A827D] font-medium">From</span>
             <input
               type="date"
-              className="input w-36 py-1 px-2.5 text-xs rounded-xl"
+              className="input input-sm w-36"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
             />
-            <span className="text-slate-400 font-medium">To</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[#7A827D] font-medium">To</span>
             <input
               type="date"
-              className="input w-36 py-1 px-2.5 text-xs rounded-xl"
+              className="input input-sm w-36"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
             />
@@ -253,48 +291,48 @@ function AdminDashboard() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
         <KpiCard
           label="Total Orders"
           value={order_stats.total_orders || 0}
           sub={`${order_stats.pending || 0} pending`}
-          icon="📦"
-          color="violet"
+          icon={IconOrders}
+          tone="forest"
         />
         <KpiCard
           label="Revenue"
           value={formatCurrency(revenue_stats.revenue_30d || 0)}
           sub={`${revenue_stats.orders_30d || 0} orders`}
-          icon="💰"
-          color="emerald"
+          icon={IconPayments}
+          tone="sage"
         />
         <KpiCard
           label="Profit"
           value={formatCurrency(revenue_stats.profit_30d || 0)}
           sub={revenue_stats.revenue_30d > 0 ? `${((revenue_stats.profit_30d / revenue_stats.revenue_30d) * 100).toFixed(1)}% margin` : '0% margin'}
-          icon="📈"
-          color="emerald"
+          icon={IconReports}
+          tone="forest"
         />
         <KpiCard
           label="Production"
           value={`${production_stats.pieces_7d || 0} pcs`}
           sub="during period"
-          icon="🧶"
-          color="blue"
+          icon={IconProduction}
+          tone="sage"
         />
         <KpiCard
           label="Pending Payouts"
           value={formatCurrency(pending_payouts || 0)}
           sub="unpaid balance"
-          icon="💸"
-          color="amber"
+          icon={IconExpenses}
+          tone="gold"
         />
         <KpiCard
           label="Low Stock Alerts"
           value={totalLowStock}
           sub={`${low_stock_materials} mat / ${low_stock_goods} goods`}
-          icon="⚠️"
-          color="rose"
+          icon={IconAlert}
+          tone={totalLowStock > 0 ? 'terracotta' : 'sage'}
         />
       </div>
 
@@ -302,28 +340,33 @@ function AdminDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card">
           <div className="card-header">
-            <h2 className="font-semibold text-slate-800">Revenue by Platform</h2>
+            <div>
+              <h2 className="section-title">Revenue by Platform</h2>
+              <p className="text-xs text-[#7A827D] mt-0.5">Channel distribution for the selected period</p>
+            </div>
           </div>
           {platformChartData.length === 0 ? (
-            <p className="text-center text-slate-400 py-12">No platform revenue data yet.</p>
+            <div className="text-center text-[#7A827D] py-16 text-sm">No platform revenue data yet.</div>
           ) : (
-            <ResponsiveContainer width="100%" height={260}>
+            <ResponsiveContainer width="100%" height={270}>
               <PieChart>
                 <Pie
                   data={platformChartData}
                   cx="50%"
-                  cy="50%"
+                  cy="48%"
+                  innerRadius={56}
                   outerRadius={90}
+                  paddingAngle={2}
                   dataKey="value"
                   label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                   labelLine={false}
                 >
                   {platformChartData.map((entry, i) => (
-                    <Cell key={i} fill={entry.fill} />
+                    <Cell key={i} fill={entry.fill} stroke="#FFFFFF" strokeWidth={2} />
                   ))}
                 </Pie>
-                <Tooltip formatter={(v) => formatCurrency(v)} />
-                <Legend />
+                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(v) => formatCurrency(v)} />
+                <Legend wrapperStyle={{ fontSize: '12px', color: '#26332F' }} />
               </PieChart>
             </ResponsiveContainer>
           )}
@@ -331,18 +374,21 @@ function AdminDashboard() {
 
         <div className="card">
           <div className="card-header">
-            <h2 className="font-semibold text-slate-800">Production Trend (30 days)</h2>
+            <div>
+              <h2 className="section-title">Production Trend (30 days)</h2>
+              <p className="text-xs text-[#7A827D] mt-0.5">Daily completed unit output across your workshop</p>
+            </div>
           </div>
           {trendData.length === 0 ? (
-            <p className="text-center text-slate-400 py-12">No production data yet.</p>
+            <div className="text-center text-[#7A827D] py-16 text-sm">No production data yet.</div>
           ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={trendData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="pieces" fill="#7c3aed" radius={[4, 4, 0, 0]} name="Pieces" />
+            <ResponsiveContainer width="100%" height={270}>
+              <BarChart data={trendData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#EFECE3" vertical={false} />
+                <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#7A827D' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#7A827D' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: '#F7F6F1' }} />
+                <Bar dataKey="pieces" fill="#193C32" radius={[6, 6, 0, 0]} name="Pieces" maxBarSize={36} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -350,34 +396,40 @@ function AdminDashboard() {
       </div>
 
       {/* Top Products & Low Stock Alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <div className="card">
           <div className="card-header">
-            <h2 className="font-semibold text-slate-800">Top 5 Selling Products</h2>
+            <div>
+              <h2 className="section-title">Top 5 Selling Products</h2>
+              <p className="text-xs text-[#7A827D] mt-0.5">Ranked by revenue in the selected range</p>
+            </div>
+            <Link to="/products" className="text-xs font-medium text-[#193C32] hover:underline">
+              View Catalog →
+            </Link>
           </div>
           <div className="table-wrapper">
             <table>
               <thead>
-                <tr><th>#</th><th>Product</th><th>SKU</th><th>Units Sold</th><th>Revenue</th></tr>
+                <tr><th>#</th><th>Product</th><th>SKU</th><th>Units Sold</th><th className="text-right">Revenue</th></tr>
               </thead>
               <tbody>
                 {(!top_products || top_products.length === 0) ? (
-                  <tr><td colSpan={5} className="text-center text-slate-400 py-6">No data available.</td></tr>
+                  <tr><td colSpan={5} className="text-center text-[#7A827D] py-8">No data available.</td></tr>
                 ) : (
                   top_products.slice(0, 5).map((p, i) => (
                     <tr key={p.sku || i}>
                       <td>
-                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
-                          i === 0 ? 'bg-amber-100 text-amber-700' :
-                          i === 1 ? 'bg-slate-100 text-slate-600' :
-                          i === 2 ? 'bg-orange-100 text-orange-600' :
-                          'bg-slate-50 text-slate-400'
+                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold tabular-nums ${
+                          i === 0 ? 'bg-[#FBF6EF] text-[#8F6230] border border-[#C99558]/40' :
+                          i === 1 ? 'bg-[#F7F6F1] text-[#26332F] border border-[#E9E5DB]' :
+                          i === 2 ? 'bg-[#FDF4F0] text-[#9E4A30] border border-[#D97757]/30' :
+                          'bg-[#FAF9F5] text-[#7A827D]'
                         }`}>{i + 1}</span>
                       </td>
-                      <td className="font-medium">{p.name}</td>
-                      <td className="font-mono text-xs text-slate-400">{p.sku}</td>
-                      <td className="font-semibold">{p.total_sold}</td>
-                      <td className="font-semibold text-emerald-600">{formatCurrency(p.revenue)}</td>
+                      <td className="font-medium text-[#26332F]">{p.name}</td>
+                      <td className="font-mono text-xs text-[#7A827D]">{p.sku}</td>
+                      <td className="font-semibold tabular-nums">{p.total_sold}</td>
+                      <td className="font-semibold text-[#193C32] text-right tabular-nums">{formatCurrency(p.revenue)}</td>
                     </tr>
                   ))
                 )}
@@ -386,47 +438,62 @@ function AdminDashboard() {
           </div>
         </div>
 
-        <div className="card">
+        <div className="card flex flex-col">
           <div className="card-header">
-            <h2 className="font-semibold text-slate-800">⚠️ Low Stock Alerts</h2>
-            <span className="badge bg-rose-50 text-rose-600">{totalLowStock} items</span>
+            <div>
+              <h2 className="section-title flex items-center gap-2">
+                <IconAlert className="w-4 h-4 text-[#D97757]" />
+                Low Stock Alerts
+              </h2>
+              <p className="text-xs text-[#7A827D] mt-0.5">Materials and finished goods at or below threshold</p>
+            </div>
+            <span className={`badge ${
+              totalLowStock > 0
+                ? 'bg-[#FDF4F0] text-[#9E4A30] border border-[#D97757]/30'
+                : 'bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/30'
+            }`}>
+              {totalLowStock} items
+            </span>
           </div>
           {totalLowStock === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-3xl mb-2">✅</p>
-              <p className="text-slate-500 text-sm">All stock levels are healthy!</p>
+            <div className="flex-1 flex flex-col items-center justify-center py-10 text-center">
+              <div className="w-10 h-10 rounded-full bg-[#DCE8DC]/70 text-[#193C32] flex items-center justify-center mb-3">
+                <IconCheck className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-medium text-[#26332F]">All stock levels are healthy</p>
+              <p className="text-xs text-[#7A827D] mt-1">No raw materials or finished products require reordering.</p>
             </div>
           ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
               {lowStockMaterials.map((m) => (
-                <div key={`m-${m.id}`} className="flex items-center justify-between p-3 rounded-xl bg-amber-50 border border-amber-100">
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">🧶 {m.name}</p>
-                    <p className="text-xs text-slate-500">
-                      Raw Material · Stock: <span className="font-semibold text-amber-700">{m.stock_quantity} {m.unit}</span> / Reorder: {m.reorder_threshold} {m.unit}
+                <div key={`m-${m.id}`} className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FBF6EF] border border-[#C99558]/30">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-[#26332F] truncate">{m.name}</p>
+                    <p className="text-xs text-[#7A827D] mt-0.5 tabular-nums">
+                      Raw Material · Stock: <span className="font-semibold text-[#8F6230]">{m.stock_quantity} {m.unit}</span> / Reorder: {m.reorder_threshold} {m.unit}
                     </p>
                   </div>
-                  <span className="badge bg-amber-100 text-amber-800">Low Material</span>
+                  <span className="badge bg-white text-[#8F6230] border border-[#C99558]/40 shrink-0">Low Material</span>
                 </div>
               ))}
               {lowStockGoods.map((g) => (
-                <div key={`g-${g.id}`} className="flex items-center justify-between p-3 rounded-xl bg-rose-50 border border-rose-100">
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">🧸 {g.product_name}</p>
-                    <p className="text-xs text-slate-500">
-                      Finished Good · Stock: <span className="font-semibold text-rose-600">{g.quantity} units</span> / Reorder: {g.reorder_threshold} units
+                <div key={`g-${g.id}`} className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FDF4F0] border border-[#D97757]/30">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-[#26332F] truncate">{g.product_name}</p>
+                    <p className="text-xs text-[#7A827D] mt-0.5 tabular-nums">
+                      Finished Good · Stock: <span className="font-semibold text-[#9E4A30]">{g.quantity} units</span> / Reorder: {g.reorder_threshold} units
                     </p>
                   </div>
-                  <span className="badge bg-rose-100 text-rose-700">Low Product</span>
+                  <span className="badge bg-white text-[#9E4A30] border border-[#D97757]/40 shrink-0">Low Product</span>
                 </div>
               ))}
             </div>
           )}
         </div>
-
-        {/* Quick To-Do Widget */}
-        <QuickTodoWidget />
       </div>
+
+      {/* Quick To-Do Widget */}
+      <QuickTodoWidget />
     </div>
   );
 }
@@ -438,6 +505,7 @@ function QuickTodoWidget() {
   });
 
   const activeTodos = todos.filter(t => t.status !== 'completed').slice(0, 4);
+  const pendingCount = todos.filter(t => t.status !== 'completed').length;
 
   const toggleTodo = async (todo) => {
     try {
@@ -450,41 +518,50 @@ function QuickTodoWidget() {
 
   return (
     <div className="card">
-      <div className="card-header flex items-center justify-between">
-        <h2 className="font-semibold text-slate-800 flex items-center gap-2">
-          <span>📋</span> Admin Tasks & To-Dos
-        </h2>
-        <a href="/todos" className="text-xs font-semibold text-purple-600 hover:text-purple-700">
-          View All ({todos.filter(t => t.status !== 'completed').length}) →
-        </a>
+      <div className="card-header">
+        <div>
+          <h2 className="section-title flex items-center gap-2">
+            <IconTodos className="w-4 h-4 text-[#193C32]" />
+            Admin Tasks & To-Dos
+          </h2>
+          <p className="text-xs text-[#7A827D] mt-0.5">Quick operational tasks awaiting completion</p>
+        </div>
+        <Link to="/todos" className="text-xs font-medium text-[#193C32] hover:underline">
+          View All ({pendingCount}) →
+        </Link>
       </div>
       {isLoading ? (
-        <div className="py-6 text-center text-slate-400 text-xs">Loading tasks...</div>
+        <div className="py-6 text-center text-[#7A827D] text-xs">Loading tasks...</div>
       ) : activeTodos.length === 0 ? (
-        <div className="text-center py-6">
-          <p className="text-2xl mb-1">🎉</p>
-          <p className="text-slate-500 text-xs">No pending admin tasks!</p>
-          <a href="/todos" className="inline-block mt-2 text-xs font-semibold text-purple-600">
+        <div className="text-center py-8 bg-[#FAF9F5] rounded-xl border border-[#E9E5DB]">
+          <p className="text-sm font-medium text-[#26332F]">No pending admin tasks</p>
+          <p className="text-xs text-[#7A827D] mt-1">All administrative tasks are caught up.</p>
+          <Link to="/todos" className="inline-block mt-3 text-xs font-semibold text-[#193C32] hover:underline">
             + Create a task
-          </a>
+          </Link>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {activeTodos.map((t) => (
-            <div key={t.id} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 hover:bg-slate-100/80 transition-colors">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <label
+              key={t.id}
+              className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FAF9F5] border border-[#E9E5DB] hover:bg-white hover:border-[#78947D]/60 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
                 <input
                   type="checkbox"
                   checked={t.status === 'completed'}
                   onChange={() => toggleTodo(t)}
-                  className="w-4 h-4 text-purple-600 rounded cursor-pointer"
+                  className="w-4 h-4 accent-[#193C32] rounded border-[#E9E5DB] cursor-pointer shrink-0"
                 />
-                <span className="text-xs font-medium text-slate-800 truncate">{t.title}</span>
+                <span className="text-sm font-medium text-[#26332F] truncate">{t.title}</span>
               </div>
               {t.priority === 'high' && (
-                <span className="badge bg-rose-100 text-rose-700 text-[10px] shrink-0">High</span>
+                <span className="badge bg-[#FDF4F0] text-[#9E4A30] border border-[#D97757]/30 text-[11px] shrink-0">
+                  High
+                </span>
               )}
-            </div>
+            </label>
           ))}
         </div>
       )}
@@ -505,23 +582,23 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {showTrialBanner && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-3xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div className="bg-[#FBF6EF] border border-[#C99558]/40 text-[#8F6230] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <p className="text-sm font-semibold">⏳ Free Trial Active</p>
-            <p className="text-xs text-amber-700 mt-0.5">Your trial ends in {trialDaysRemaining} days. Upgrade to Growth or Business to prevent lockout.</p>
+            <p className="text-sm font-semibold text-[#26332F]">Free Trial Active</p>
+            <p className="text-xs text-[#8F6230] mt-0.5">
+              Your trial ends in <span className="font-semibold tabular-nums">{trialDaysRemaining}</span> days. Upgrade to Growth or Business to prevent lockout.
+            </p>
           </div>
-          <a href="/billing" className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-2xl text-xs font-bold transition-colors">
+          <Link to="/billing" className="btn-primary btn-sm shrink-0">
             Upgrade Plan
-          </a>
+          </Link>
         </div>
       )}
 
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Dashboard</h1>
-          <p className="text-slate-500 text-sm mt-0.5">{todayStr}</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        subtitle={todayStr}
+      />
 
       {showOnboarding && <OnboardingChecklist />}
 

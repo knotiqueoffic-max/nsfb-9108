@@ -1,20 +1,65 @@
-import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth';
+import {
+  KnotiqueMark,
+  IconDashboard,
+  IconRequests,
+  IconProduction,
+  IconProducts,
+  IconMaterials,
+  IconOrders,
+  IconWorkers,
+  IconReports,
+  IconPayments,
+  IconExpenses,
+  IconTodos,
+  IconBilling,
+  IconSettings,
+  IconShield,
+  IconLogout,
+  IconClose,
+} from '../UI/Icons';
 
-const navItems = [
-  { to: '/',                    icon: '📊', label: 'Dashboard',           adminOnly: false },
-  { to: '/production-requests', icon: '📝', label: 'Production Requests', adminOnly: false },
-  { to: '/production',          icon: '⚙️', label: 'Production',          adminOnly: false },
-  { to: '/products',            icon: '🧸', label: 'Products',            adminOnly: false },
-  { to: '/materials',           icon: '🧶', label: 'Materials',           adminOnly: true  },
-  { to: '/orders',              icon: '📦', label: 'Orders',              adminOnly: true  },
-  { to: '/workers',             icon: '🧶', label: 'Crocheters',          managerOnly: true },
-  { to: '/reports',             icon: '📈', label: 'Reports',             adminOnly: true  },
-  { to: '/payments',            icon: '💰', label: 'Payments',            adminOnly: true  },
-  { to: '/expenses',            icon: '💸', label: 'Expenses',            adminOnly: true  },
-  { to: '/todos',               icon: '📋', label: 'To-Do List',          adminOnly: true  },
-  { to: '/settings',            icon: '⚙️', label: 'Settings',           adminOnly: true  },
+const navGroups = [
+  {
+    title: 'Overview',
+    items: [
+      { to: '/', icon: IconDashboard, label: 'Dashboard', adminOnly: false },
+    ],
+  },
+  {
+    title: 'Production & Catalog',
+    items: [
+      { to: '/production-requests', icon: IconRequests, label: 'Production Requests', adminOnly: false },
+      { to: '/production', icon: IconProduction, label: 'Production', adminOnly: false },
+      { to: '/products', icon: IconProducts, label: 'Products', adminOnly: false },
+      { to: '/materials', icon: IconMaterials, label: 'Materials', adminOnly: true },
+    ],
+  },
+  {
+    title: 'Commerce & Team',
+    items: [
+      { to: '/orders', icon: IconOrders, label: 'Orders', adminOnly: true },
+      { to: '/workers', icon: IconWorkers, label: 'Crocheters', managerOnly: true },
+    ],
+  },
+  {
+    title: 'Finance & Operations',
+    items: [
+      { to: '/reports', icon: IconReports, label: 'Reports', adminOnly: true },
+      { to: '/payments', icon: IconPayments, label: 'Payments', adminOnly: true },
+      { to: '/expenses', icon: IconExpenses, label: 'Expenses', adminOnly: true },
+      { to: '/todos', icon: IconTodos, label: 'To-Do List', adminOnly: true },
+    ],
+  },
+  {
+    title: 'Workspace',
+    items: [
+      { to: '/billing', icon: IconBilling, label: 'Billing & Plan', ownerOnly: true },
+      { to: '/settings', icon: IconSettings, label: 'Settings', adminOnly: true },
+      { to: '/super-admin', icon: IconShield, label: 'Super Admin', superAdminOnly: true },
+    ],
+  },
 ];
 
 export default function Sidebar({ onClose }) {
@@ -26,83 +71,116 @@ export default function Sidebar({ onClose }) {
     navigate('/login');
   };
 
-  const isAdmin   = ['owner', 'admin', 'super_admin'].includes(user?.role);
+  const isAdmin = ['owner', 'admin', 'super_admin'].includes(user?.role);
   const isManager = ['owner', 'admin', 'vendor', 'subvendor', 'super_admin'].includes(user?.role);
-  const isOwner   = ['owner', 'super_admin'].includes(user?.role);
+  const isOwner = ['owner', 'super_admin'].includes(user?.role);
+  const isSuperAdmin = user?.role === 'super_admin';
 
-  const items = [...navItems];
-  if (isOwner) {
-    // Insert billing before settings
-    const settingsIdx = items.findIndex(i => i.to === '/settings');
-    if (settingsIdx !== -1) {
-      items.splice(settingsIdx, 0, { to: '/billing', icon: '💳', label: 'Billing & Plan', adminOnly: false });
-    } else {
-      items.push({ to: '/billing', icon: '💳', label: 'Billing & Plan', adminOnly: false });
-    }
-  }
-  if (user?.role === 'super_admin') {
-    items.push({ to: '/super-admin', icon: '👑', label: 'Super Admin', adminOnly: false });
-  }
-
-  const visibleItems = items.filter(item => {
+  const isItemVisible = (item) => {
+    if (item.superAdminOnly) return isSuperAdmin;
+    if (item.ownerOnly) return isOwner;
     if (item.managerOnly) return isManager;
     if (item.adminOnly) return isAdmin;
     return true;
-  });
+  };
 
   return (
-    <div className="flex flex-col h-full bg-gradient-to-b from-brand-900 to-brand-800 text-white w-64 flex-shrink-0">
-      {/* Logo */}
-      <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
+    <aside className="flex flex-col h-full bg-[#142F28] text-white w-64 flex-shrink-0 border-r border-white/[0.08]">
+      {/* Brand Header */}
+      <div className="flex items-center justify-between px-5 h-16 border-b border-white/[0.08] shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-xl flex-shrink-0">🧶</div>
+          <div className="w-9 h-9 rounded-xl bg-[#193C32] border border-[#DCE8DC]/20 flex items-center justify-center text-[#DCE8DC] flex-shrink-0 shadow-sm">
+            <KnotiqueMark className="w-5 h-5" />
+          </div>
           <div className="min-w-0">
-            <h1 className="font-bold text-white text-lg leading-none truncate" title={user?.tenant_name || 'Knotique'}>
+            <h1
+              className="font-semibold text-white text-[15px] leading-tight truncate tracking-tight"
+              title={user?.tenant_name || 'Knotique'}
+            >
               {user?.tenant_name || 'Knotique'}
             </h1>
-            <p className="text-purple-300 text-xs truncate">{user?.plan_name || 'Business'} Plan</p>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#78947D]" />
+              <p className="text-[#A8BEA9] text-[11px] font-medium truncate">
+                {user?.plan_name || 'Business'} Plan
+              </p>
+            </div>
           </div>
         </div>
         {onClose && (
-          <button onClick={onClose} className="text-white/60 hover:text-white p-1 lg:hidden">✕</button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation"
+            className="text-white/60 hover:text-white hover:bg-white/10 p-1.5 rounded-lg transition-colors lg:hidden"
+          >
+            <IconClose className="w-4 h-4" />
+          </button>
         )}
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-        {visibleItems.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === '/'}
-            onClick={onClose}
-            className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
-          >
-            <span className="text-base">{item.icon}</span>
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
+      {/* Navigation Groups */}
+      <nav className="flex-1 px-3 py-3.5 space-y-3.5 overflow-y-auto">
+        {navGroups.map((group) => {
+          const visibleGroupItems = group.items.filter(isItemVisible);
+          if (visibleGroupItems.length === 0) return null;
+
+          return (
+            <div key={group.title} className="space-y-0.5">
+              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-[#78947D]">
+                {group.title}
+              </p>
+              {visibleGroupItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === '/'}
+                    onClick={onClose}
+                    className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-[#DCE8DC]' : 'text-[#8FA894]'}`} />
+                        <span className="truncate flex-1">{item.label}</span>
+                        {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#C99558] shrink-0" />}
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          );
+        })}
       </nav>
 
-      {/* User section */}
-      <div className="px-3 py-4 border-t border-white/10">
-        <div className="flex items-center gap-3 px-2 py-2 rounded-xl mb-2">
-          <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
-            {user?.name?.[0] || '?'}
+      {/* User Profile & Logout */}
+      <div className="px-3 py-4 border-t border-white/[0.08] bg-[#0F241F]/60 shrink-0 space-y-2">
+        <div className="flex items-center gap-3 px-2.5 py-2 rounded-xl">
+          <div className="w-9 h-9 rounded-full bg-[#193C32] border border-[#DCE8DC]/20 text-[#DCE8DC] flex items-center justify-center text-sm font-semibold shrink-0 overflow-hidden">
+            {user?.google_profile_photo ? (
+              <img src={user.google_profile_photo} alt={user?.name || 'User'} className="w-full h-full object-cover" />
+            ) : (
+              user?.name?.[0]?.toUpperCase() || '?'
+            )}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-white text-sm font-medium truncate">{user?.name}</p>
-            <p className="text-purple-300 text-xs capitalize">{user?.role === 'worker' ? 'Crocheter' : user?.role}</p>
+            <p className="text-white text-[13px] font-medium truncate">{user?.name}</p>
+            <p className="text-[#A8BEA9] text-[11px] capitalize truncate">
+              {user?.role === 'worker' ? 'Crocheter' : user?.role?.replace('_', ' ')}
+            </p>
           </div>
         </div>
         <button
+          type="button"
           onClick={handleLogout}
-          className="w-full sidebar-link text-red-300 hover:text-red-200 hover:bg-red-500/20"
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium text-[#EAB6A5] hover:text-white hover:bg-[#D97757]/20 transition-colors"
         >
-          <span>🚪</span>
+          <IconLogout className="w-[17px] h-[17px] shrink-0" />
           <span>Sign Out</span>
         </button>
       </div>
-    </div>
+    </aside>
   );
 }

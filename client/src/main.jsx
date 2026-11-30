@@ -25,13 +25,16 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           toastOptions={{
             duration: 4000,
             style: {
-              background: '#1e293b',
-              color: '#f1f5f9',
+              background: '#142F28',
+              color: '#F7F6F1',
               borderRadius: '12px',
-              fontSize: '14px',
+              border: '1px solid rgba(220, 232, 220, 0.18)',
+              fontSize: '13.5px',
+              padding: '10px 14px',
+              boxShadow: '0 10px 25px -5px rgba(20, 47, 40, 0.25)',
             },
-            success: { iconTheme: { primary: '#10b981', secondary: '#fff' } },
-            error: { iconTheme: { primary: '#ef4444', secondary: '#fff' } },
+            success: { iconTheme: { primary: '#78947D', secondary: '#FFFFFF' } },
+            error: { iconTheme: { primary: '#D97757', secondary: '#FFFFFF' } },
           }}
         />
       </BrowserRouter>

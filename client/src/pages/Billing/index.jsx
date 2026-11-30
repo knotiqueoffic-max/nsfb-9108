@@ -3,7 +3,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import api from '../../api/index';
 import { useAuthStore } from '../../store/auth';
-import { formatCurrency, formatDate } from '../../utils/index';
+import { formatDate } from '../../utils/index';
+import { PageHeader, Spinner } from '../../components/UI/Primitives';
+import { IconCheck } from '../../components/UI/Icons';
 
 const PLANS = [
   {
@@ -62,7 +64,6 @@ export default function BillingPage() {
   const qc = useQueryClient();
   const [submittingPlan, setSubmittingPlan] = useState(null);
 
-  // Load Razorpay script
   useEffect(() => {
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
@@ -73,20 +74,17 @@ export default function BillingPage() {
     };
   }, []);
 
-  // Fetch current tenant usage & billing status
   const { data: usageData, isLoading: isUsageLoading } = useQuery({
     queryKey: ['tenant-usage'],
     queryFn: () => api.get('/tenants/me/usage').then(r => r.data),
   });
 
-  // Fetch invoices history
   const { data: invoicesData, isLoading: isInvoicesLoading } = useQuery({
     queryKey: ['invoices'],
     queryFn: () => api.get('/billing/invoices').then(r => r.data),
     enabled: ['owner', 'admin', 'vendor', 'subvendor', 'super_admin'].includes(user?.role),
   });
 
-  // Subscribe mutation
   const subscribeMutation = useMutation({
     mutationFn: (planId) => api.post('/billing/subscribe', { plan_id: planId }).then(r => r.data),
     onSuccess: (data, planId) => {
@@ -95,7 +93,7 @@ export default function BillingPage() {
         qc.invalidateQueries({ queryKey: ['tenant-usage'] });
         qc.invalidateQueries({ queryKey: ['invoices'] });
         setSubmittingPlan(null);
-        toast.success(data.message || '14-Day Free Trial activated successfully! 🎉');
+        toast.success(data.message || '14-Day Free Trial activated successfully!');
         return;
       }
       handleRazorpayCheckout(data, planId);
@@ -106,15 +104,14 @@ export default function BillingPage() {
     },
   });
 
-  // Verify payment mutation
   const verifyMutation = useMutation({
     mutationFn: (payload) => api.post('/billing/verify-payment', payload).then(r => r.data),
     onSuccess: (data) => {
-      updateUser(data.tenant); // update local state (plan, status)
+      updateUser(data.tenant);
       qc.invalidateQueries({ queryKey: ['tenant-usage'] });
       qc.invalidateQueries({ queryKey: ['invoices'] });
       setSubmittingPlan(null);
-      toast.success('Subscription activated successfully! 🎉');
+      toast.success('Subscription activated successfully!');
     },
     onError: (err) => {
       setSubmittingPlan(null);
@@ -122,7 +119,6 @@ export default function BillingPage() {
     },
   });
 
-  // Cancel subscription mutation
   const cancelMutation = useMutation({
     mutationFn: () => api.post('/billing/cancel').then(r => r.data),
     onSuccess: (data) => {
@@ -137,7 +133,6 @@ export default function BillingPage() {
   });
 
   const handleRazorpayCheckout = (subData, planId) => {
-    // If it's a mock subscription, bypass Razorpay and verify directly
     if (subData.subscriptionId?.startsWith('sub_mock')) {
       toast.success('Mock Checkout: Simulating payment flow...');
       setTimeout(() => {
@@ -169,7 +164,7 @@ export default function BillingPage() {
         email: user.email,
       },
       theme: {
-        color: '#7c3aed',
+        color: '#193C32',
       },
     };
 
@@ -193,36 +188,31 @@ export default function BillingPage() {
   const subscription = usageData?.subscription;
 
   if (isUsageLoading) {
-    return (
-      <div className="flex justify-center py-24">
-        <div className="w-10 h-10 border-4 border-violet-200 border-t-violet-600 rounded-full animate-spin" />
-      </div>
-    );
+    return <Spinner label="Loading billing & subscription details..." />;
   }
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">Billing & Subscriptions</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Manage plan payments, invoices, and limits</p>
-      </div>
+      <PageHeader
+        title="Billing & Subscriptions"
+        subtitle="Manage plan payments, invoices, and workspace capacity limits"
+      />
 
       {/* Subscription Summary Card */}
-      <div className="card bg-gradient-to-r from-violet-600 to-indigo-700 text-white rounded-3xl p-6 shadow-lg relative overflow-hidden">
-        <div className="absolute top-[-50px] right-[-50px] w-64 h-64 bg-white/10 rounded-full blur-2xl" />
+      <div className="bg-[#142F28] text-white rounded-2xl p-6 sm:p-7 border border-[#193C32] shadow-card relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <span className="text-xs uppercase tracking-widest text-violet-200 font-bold block mb-1">Current Plan</span>
-            <h2 className="text-3xl font-extrabold">{currentPlan?.name || 'Starter'}</h2>
-            <p className="text-sm text-violet-100 mt-2">
-              Status:{' '}
-              <span className="bg-white/20 border border-white/30 text-white capitalize px-2 py-0.5 rounded-full text-xs font-semibold inline-block ml-1">
+            <span className="text-[11px] uppercase tracking-widest text-[#A8BEA9] font-semibold block mb-1.5">Current Plan</span>
+            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">{currentPlan?.name || 'Starter'}</h2>
+            <p className="text-sm text-[#C7D3CA] mt-2 flex items-center gap-2">
+              <span>Status:</span>
+              <span className="bg-white/10 border border-white/15 text-white capitalize px-2.5 py-0.5 rounded-full text-xs font-medium">
                 {subscription?.status || 'active'}
               </span>
             </p>
             {subscription?.status === 'trialing' && (
-              <p className="text-xs text-amber-200 font-semibold mt-2">
-                ⏳ Trial ends on {formatDate(subscription?.trial_ends_at)}
+              <p className="text-xs text-[#F5E9D6] font-medium mt-2">
+                Trial ends on {formatDate(subscription?.trial_ends_at)}
               </p>
             )}
           </div>
@@ -232,7 +222,7 @@ export default function BillingPage() {
               <button
                 onClick={handleCancelSubscription}
                 disabled={cancelMutation.isPending}
-                className="bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/30 font-semibold px-5 py-2.5 rounded-2xl text-sm transition-all"
+                className="bg-[#D97757]/20 hover:bg-[#D97757]/30 text-[#FAE4DC] border border-[#D97757]/40 font-medium px-4 py-2.5 rounded-xl text-xs transition-colors"
               >
                 {cancelMutation.isPending ? 'Cancelling…' : 'Cancel Subscription'}
               </button>
@@ -243,79 +233,77 @@ export default function BillingPage() {
 
       {/* Plan Selection Cards */}
       <div className="space-y-4">
-        <h3 className="text-lg font-bold text-slate-800">Available Plans</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <h3 className="section-title">Available Plans</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {PLANS.map((plan) => {
             const isCurrent = currentPlan?.id === plan.id;
             const isFree = plan.price === 0;
             return (
               <div
                 key={plan.id}
-                className={`card rounded-3xl border-2 flex flex-col justify-between p-6 transition-all duration-200 ${
+                className={`card rounded-2xl flex flex-col justify-between p-6 transition-all duration-200 ${
                   plan.id === 'free_trial'
-                    ? 'border-emerald-500 ring-2 ring-emerald-500/10'
+                    ? 'border-[#78947D] ring-1 ring-[#78947D]/30'
                     : isCurrent
-                    ? 'border-violet-600 shadow-md shadow-violet-500/5 bg-violet-50/10'
-                    : 'border-slate-100 hover:border-slate-300'
+                    ? 'border-[#193C32] ring-2 ring-[#193C32]/15 bg-[#F3F7F3]/40'
+                    : 'hover:border-[#78947D]'
                 }`}
               >
                 <div>
                   {plan.popular ? (
-                    <span className="bg-violet-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider inline-block mb-3">
+                    <span className="badge bg-[#193C32] text-white text-[10px] font-semibold uppercase tracking-wider mb-3">
                       Best Value
                     </span>
                   ) : plan.id === 'free_trial' ? (
-                    <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider inline-block mb-3">
+                    <span className="badge bg-[#78947D] text-white text-[10px] font-semibold uppercase tracking-wider mb-3">
                       14 Days Free
                     </span>
                   ) : null}
-                  <h4 className="text-xl font-bold text-slate-800">{plan.name}</h4>
-                  <p className="text-xs text-slate-500 mt-1 leading-snug">{plan.description}</p>
-                  
+                  <h4 className="text-lg font-semibold text-[#26332F]">{plan.name}</h4>
+                  <p className="text-xs text-[#7A827D] mt-1 leading-relaxed">{plan.description}</p>
+
                   <div className="mt-4 flex items-baseline">
                     {isFree ? (
                       <>
-                        <span className="text-3xl font-extrabold text-slate-800">₹0</span>
-                        <span className="text-emerald-600 font-bold text-xs ml-1">/ 14 Days Free</span>
+                        <span className="text-3xl font-semibold text-[#26332F] tabular-nums">₹0</span>
+                        <span className="text-[#475E4B] font-semibold text-xs ml-1.5">/ 14 Days Free</span>
                       </>
                     ) : (
                       <>
-                        <span className="text-3xl font-extrabold text-slate-800">₹{plan.price}</span>
-                        <span className="text-slate-400 text-xs ml-1">/mo</span>
+                        <span className="text-3xl font-semibold text-[#26332F] tabular-nums">₹{plan.price}</span>
+                        <span className="text-[#7A827D] text-xs ml-1">/mo</span>
                       </>
                     )}
                   </div>
 
-                  <ul className="mt-6 space-y-2 text-sm text-slate-600">
+                  <ul className="mt-6 space-y-2 text-xs text-[#26332F] border-t border-[#F1EFE8] pt-4">
                     {plan.features.map((f, i) => (
                       <li key={i} className="flex items-start gap-2">
-                        <span className="text-emerald-500 text-xs mt-0.5 font-bold">✓</span>
-                        {f}
+                        <IconCheck className="w-3.5 h-3.5 text-[#193C32] mt-0.5 shrink-0" />
+                        <span>{f}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-slate-100">
+                <div className="mt-6 pt-4 border-t border-[#F1EFE8]">
                   {isCurrent ? (
-                    <span className="w-full text-center py-2.5 text-slate-500 text-sm font-semibold rounded-2xl bg-slate-100 inline-block">
+                    <span className="w-full text-center py-2.5 text-[#193C32] text-xs font-semibold rounded-xl bg-[#DCE8DC]/60 border border-[#78947D]/30 block">
                       Current Active Plan
                     </span>
                   ) : (
                     <button
                       onClick={() => handleSelectPlan(plan.id)}
                       disabled={submittingPlan !== null}
-                      className={`w-full py-2.5 rounded-2xl text-sm font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        plan.id === 'free_trial'
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                          : plan.popular
-                          ? 'bg-violet-600 hover:bg-violet-700 text-white shadow-md shadow-violet-500/20'
-                          : 'bg-slate-800 hover:bg-slate-900 text-white'
+                      className={`w-full py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                        plan.popular || plan.id === 'free_trial'
+                          ? 'bg-[#193C32] hover:bg-[#142F28] text-white shadow-sm'
+                          : 'bg-[#F7F6F1] hover:bg-[#EFECE3] text-[#26332F] border border-[#E9E5DB]'
                       }`}
                     >
                       {submittingPlan === plan.id ? (
                         <>
-                          <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin mr-1" />
+                          <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                           Activating…
                         </>
                       ) : plan.id === 'free_trial' ? (
@@ -334,14 +322,12 @@ export default function BillingPage() {
 
       {/* Invoice History */}
       <div className="space-y-4">
-        <h3 className="text-lg font-bold text-slate-800">Payment History</h3>
+        <h3 className="section-title">Payment History</h3>
         <div className="card">
           {isInvoicesLoading ? (
-            <div className="flex justify-center py-8">
-              <div className="w-6 h-6 border-3 border-violet-200 border-t-violet-600 rounded-full animate-spin" />
-            </div>
+            <Spinner />
           ) : invoices.length === 0 ? (
-            <p className="text-center text-slate-400 text-sm py-8">No invoice history found.</p>
+            <p className="text-center text-[#7A827D] text-sm py-8">No invoice history found.</p>
           ) : (
             <div className="table-wrapper">
               <table>
@@ -357,13 +343,15 @@ export default function BillingPage() {
                 <tbody>
                   {invoices.map((inv) => (
                     <tr key={inv.id}>
-                      <td className="font-mono text-xs font-semibold">{inv.invoice_number}</td>
-                      <td>{formatDate(inv.billing_date)}</td>
-                      <td className="font-semibold text-slate-700">₹{(inv.amount / 100).toFixed(2)}</td>
+                      <td className="font-mono text-xs font-semibold text-[#26332F]">{inv.invoice_number}</td>
+                      <td className="text-xs text-[#7A827D]">{formatDate(inv.billing_date)}</td>
+                      <td className="font-semibold text-[#26332F] tabular-nums">₹{(inv.amount / 100).toFixed(2)}</td>
                       <td>
-                        <span className="badge bg-emerald-50 text-emerald-600 font-bold">Paid</span>
+                        <span className="badge bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/30">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#193C32]" /> Paid
+                        </span>
                       </td>
-                      <td className="text-xs text-slate-500 font-mono">{inv.razorpay_payment_id || 'Mock Payment'}</td>
+                      <td className="text-xs text-[#7A827D] font-mono">{inv.razorpay_payment_id || 'Mock Payment'}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -6,19 +6,13 @@ import api from '../../api/index.js';
 import { useAuthStore } from '../../store/auth';
 import { usePlan } from '../../hooks/usePlan';
 import UpgradePrompt from '../../components/UpgradePrompt';
+import { Spinner, PageHeader, EmptyState, ModalShell } from '../../components/UI/Primitives';
+import { IconProducts, IconPlus, IconSearch, IconEdit, IconTrash, IconClose } from '../../components/UI/Icons';
 
 const formatINR = (v) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(v ?? 0);
 
 const PLATFORMS = ['flipkart', 'meesho', 'myntra', 'etsy', 'amazon'];
-
-function Spinner() {
-  return (
-    <div className="flex items-center justify-center py-16">
-      <div className="w-7 h-7 border-4 border-violet-200 border-t-violet-600 rounded-full animate-spin" />
-    </div>
-  );
-}
 
 function Modal({ title, onClose, children, wide }) {
   useEffect(() => {
@@ -27,15 +21,9 @@ function Modal({ title, onClose, children, wide }) {
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className={`bg-white rounded-2xl shadow-2xl w-full ${wide ? 'max-w-3xl' : 'max-w-2xl'} max-h-[92vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between p-6 border-b border-slate-100 sticky top-0 bg-white z-10">
-          <h3 className="font-semibold text-slate-800 text-lg">{title}</h3>
-          <button onClick={onClose} className="btn-ghost btn-sm rounded-full w-8 h-8 p-0 flex items-center justify-center text-slate-400">✕</button>
-        </div>
-        <div className="p-6">{children}</div>
-      </div>
-    </div>
+    <ModalShell title={title} onClose={onClose} maxWidth={wide ? 'max-w-3xl' : 'max-w-2xl'}>
+      {children}
+    </ModalShell>
   );
 }
 
@@ -44,14 +32,12 @@ function ProductFormModal({ product, materials, onClose }) {
   const qc = useQueryClient();
   const isEdit = !!product;
 
-  // Always fetch the full product detail when editing so we get bom + platforms
   const { data: fullProduct, isLoading: detailLoading } = useQuery({
     queryKey: ['product', product?.id],
     queryFn: () => api.get(`/products/${product.id}`).then(r => r.data),
     enabled: isEdit,
   });
 
-  // Use fetched detail when editing, otherwise use empty defaults
   const source = isEdit ? fullProduct : null;
 
   const buildDefaultBom = (bom) => {
@@ -66,7 +52,6 @@ function ProductFormModal({ product, materials, onClose }) {
 
   const buildDefaultPrices = (platforms) => {
     const out = {};
-    // platforms comes back as array of {platform, selling_price}
     const map = {};
     if (Array.isArray(platforms)) {
       platforms.forEach(p => { map[p.platform] = p.selling_price; });
@@ -92,7 +77,6 @@ function ProductFormModal({ product, materials, onClose }) {
     },
   });
 
-  // Once the full detail loads, reset the form with real data
   useEffect(() => {
     if (source) {
       reset({
@@ -150,81 +134,84 @@ function ProductFormModal({ product, materials, onClose }) {
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
           {/* Basic Info */}
           <div>
-            <h4 className="font-medium text-slate-700 mb-3 text-sm uppercase tracking-wide">Basic Info</h4>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="col-span-2">
+            <h4 className="font-semibold text-[#7A827D] mb-3 text-xs uppercase tracking-wider">Basic Info</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
                 <label className="label">Product Name *</label>
-                <input className={`input ${errors.name ? 'border-rose-400' : ''}`}
+                <input className={`input ${errors.name ? 'border-[#D97757]' : ''}`}
                   {...register('name', { required: 'Name is required' })} />
-                {errors.name && <p className="text-rose-500 text-xs mt-1">{errors.name.message}</p>}
+                {errors.name && <p className="text-[#D97757] text-xs mt-1">{errors.name.message}</p>}
               </div>
               <div>
                 <label className="label">SKU *</label>
-                <input className={`input ${errors.sku ? 'border-rose-400' : ''}`}
+                <input className={`input ${errors.sku ? 'border-[#D97757]' : ''}`}
                   {...register('sku', { required: 'SKU is required' })} />
+                {errors.sku && <p className="text-[#D97757] text-xs mt-1">{errors.sku.message}</p>}
               </div>
               <div>
                 <label className="label">Category</label>
                 <input className="input" placeholder="e.g. Toys, Bags" {...register('category')} />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <label className="label">Description</label>
                 <textarea className="input resize-none h-20" {...register('description')} />
               </div>
               <div>
                 <label className="label">Labor Cost / Piece (₹)</label>
-                <input type="number" step="0.5" className="input" placeholder="e.g. 25"
+                <input type="number" step="0.5" className="input tabular-nums" placeholder="e.g. 25"
                   {...register('labor_cost_per_unit', { valueAsNumber: true, min: 0 })} />
               </div>
               <div>
                 <label className="label">Standard Time (min)</label>
-                <input type="number" className="input" placeholder="e.g. 30"
+                <input type="number" className="input tabular-nums" placeholder="e.g. 30"
                   {...register('standard_time_minutes', { valueAsNumber: true, min: 0 })} />
               </div>
               <div>
                 <label className="label">Bunch Size</label>
-                <input type="number" className="input" {...register('bunch_size', { valueAsNumber: true, min: 1 })} />
+                <input type="number" className="input tabular-nums" {...register('bunch_size', { valueAsNumber: true, min: 1 })} />
               </div>
               <div>
                 <label className="label">Reorder Threshold</label>
-                <input type="number" className="input" {...register('reorder_threshold', { valueAsNumber: true, min: 0 })} />
+                <input type="number" className="input tabular-nums" {...register('reorder_threshold', { valueAsNumber: true, min: 0 })} />
               </div>
             </div>
           </div>
 
           {/* BOM */}
-          <div>
+          <div className="pt-4 border-t border-[#F1EFE8]">
             <div className="flex items-center justify-between mb-3">
-              <h4 className="font-medium text-slate-700 text-sm uppercase tracking-wide">Bill of Materials</h4>
+              <h4 className="font-semibold text-[#7A827D] text-xs uppercase tracking-wider">Bill of Materials</h4>
               <button type="button" onClick={() => append({ material_id: '', quantity_per_unit: 1 })}
                 className="btn-secondary btn-sm">+ Add Row</button>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {fields.map((field, idx) => (
-                <div key={field.id} className="flex gap-2 items-center">
+                <div key={field.id} className="flex gap-2.5 items-center">
                   <select className="select flex-1" {...register(`bom.${idx}.material_id`)}>
                     <option value="">— Select material —</option>
                     {materials.map(m => <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>)}
                   </select>
-                  <input type="number" step="0.001" className="input w-28" placeholder="Qty"
+                  <input type="number" step="0.001" className="input w-28 tabular-nums" placeholder="Qty"
                     {...register(`bom.${idx}.quantity_per_unit`, { valueAsNumber: true, min: 0.001 })} />
-                  <button type="button" onClick={() => remove(idx)} className="btn-danger btn-sm shrink-0">✕</button>
+                  <button type="button" onClick={() => remove(idx)} className="btn-danger btn-sm shrink-0 p-2" aria-label="Remove material">
+                    <IconClose className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               ))}
-              {fields.length === 0 && <p className="text-slate-400 text-sm">No materials added yet.</p>}
+              {fields.length === 0 && <p className="text-[#7A827D] text-sm">No materials added yet.</p>}
             </div>
           </div>
 
           {/* Platform Prices */}
-          <div>
-            <h4 className="font-medium text-slate-700 mb-3 text-sm uppercase tracking-wide">Platform Selling Prices (₹)</h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="pt-4 border-t border-[#F1EFE8]">
+            <h4 className="font-semibold text-[#7A827D] mb-3 text-xs uppercase tracking-wider">Platform Selling Prices (₹)</h4>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
               {PLATFORMS.map(p => (
                 <div key={p}>
                   <label className="label capitalize">{p}</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₹</span>
-                    <input type="number" step="0.01" className="input pl-7"
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A827D] text-xs">₹</span>
+                    <input type="number" step="0.01" className="input pl-7 tabular-nums"
                       {...register(`platform_prices.${p}`, { valueAsNumber: true, min: 0 })} />
                   </div>
                 </div>
@@ -232,7 +219,7 @@ function ProductFormModal({ product, materials, onClose }) {
             </div>
           </div>
 
-          <div className="flex gap-3 pt-2">
+          <div className="flex gap-3 pt-4 border-t border-[#E9E5DB]">
             <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancel</button>
             <button type="submit" disabled={mutation.isPending} className="btn-primary flex-1">
               {mutation.isPending ? 'Saving…' : isEdit ? 'Update Product' : 'Create Product'}
@@ -244,9 +231,7 @@ function ProductFormModal({ product, materials, onClose }) {
   );
 }
 
-
 // ─── Product Detail Modal ────────────────────────────────────────────────────
-
 function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
   const { data: detail, isLoading: detailLoading } = useQuery({
     queryKey: ['product', product.id],
@@ -258,9 +243,9 @@ function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
   });
 
   const marginColor = (pct) => {
-    if (pct >= 25) return 'text-emerald-600';
-    if (pct >= 10) return 'text-amber-600';
-    return 'text-rose-600';
+    if (pct >= 25) return 'text-[#193C32]';
+    if (pct >= 10) return 'text-[#8F6230]';
+    return 'text-[#9E4A30]';
   };
 
   return (
@@ -268,36 +253,45 @@ function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
       {detailLoading ? <Spinner /> : (
         <div className="space-y-6">
           {/* Basic */}
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <p className="text-slate-400 text-xs mb-0.5">SKU</p>
-              <p className="font-semibold">{detail?.sku}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+            <div className="p-3.5 bg-[#FAF9F5] border border-[#E9E5DB] rounded-xl">
+              <p className="text-[#7A827D] text-[11px] uppercase tracking-wider mb-1">SKU</p>
+              <p className="font-semibold font-mono text-xs text-[#26332F]">{detail?.sku}</p>
             </div>
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <p className="text-slate-400 text-xs mb-0.5">Category</p>
-              <p className="font-semibold">{detail?.category || '—'}</p>
+            <div className="p-3.5 bg-[#FAF9F5] border border-[#E9E5DB] rounded-xl">
+              <p className="text-[#7A827D] text-[11px] uppercase tracking-wider mb-1">Category</p>
+              <p className="font-semibold text-[#26332F]">{detail?.category || '—'}</p>
             </div>
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <p className="text-slate-400 text-xs mb-0.5">Standard Time</p>
-              <p className="font-semibold">{detail?.standard_time_minutes ?? 0} min</p>
+            <div className="p-3.5 bg-[#FAF9F5] border border-[#E9E5DB] rounded-xl">
+              <p className="text-[#7A827D] text-[11px] uppercase tracking-wider mb-1">Standard Time</p>
+              <p className="font-semibold tabular-nums text-[#26332F]">{detail?.standard_time_minutes ?? 0} min</p>
             </div>
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <p className="text-slate-400 text-xs mb-0.5">Bunch Size</p>
-              <p className="font-semibold">{detail?.bunch_size ?? 1}</p>
+            <div className="p-3.5 bg-[#FAF9F5] border border-[#E9E5DB] rounded-xl">
+              <p className="text-[#7A827D] text-[11px] uppercase tracking-wider mb-1">Bunch Size</p>
+              <p className="font-semibold tabular-nums text-[#26332F]">{detail?.bunch_size ?? 1}</p>
             </div>
           </div>
           {detail?.description && (
-            <p className="text-slate-600 text-sm">{detail.description}</p>
+            <p className="text-[#7A827D] text-sm leading-relaxed">{detail.description}</p>
           )}
 
           {/* COGS */}
           {!cogsLoading && cogs && (
             <div>
-              <h4 className="font-medium text-slate-700 mb-2 text-sm uppercase tracking-wide">COGS Breakdown</h4>
-              <div className="p-4 bg-purple-50 rounded-xl space-y-1 text-sm">
-                <div className="flex justify-between"><span className="text-slate-600">Material Cost</span><span className="font-semibold">{formatINR(cogs.material_cost ?? cogs.material_cost_per_unit)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Labor Cost</span><span className="font-semibold">{formatINR(cogs.labor_cost ?? cogs.labor_cost_per_unit)}</span></div>
-                <div className="flex justify-between border-t border-purple-200 pt-1 mt-1"><span className="font-medium text-purple-800">Total COGS</span><span className="font-bold text-purple-700">{formatINR(cogs.total_cogs)}</span></div>
+              <h4 className="font-semibold text-[#7A827D] mb-2.5 text-xs uppercase tracking-wider">COGS Breakdown</h4>
+              <div className="p-4 bg-[#F3F7F3] border border-[#DCE8DC] rounded-xl space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-[#7A827D]">Material Cost</span>
+                  <span className="font-medium tabular-nums text-[#26332F]">{formatINR(cogs.material_cost ?? cogs.material_cost_per_unit)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#7A827D]">Labor Cost</span>
+                  <span className="font-medium tabular-nums text-[#26332F]">{formatINR(cogs.labor_cost ?? cogs.labor_cost_per_unit)}</span>
+                </div>
+                <div className="flex justify-between border-t border-[#DCE8DC] pt-2 mt-1">
+                  <span className="font-semibold text-[#193C32]">Total COGS</span>
+                  <span className="font-semibold text-[#193C32] tabular-nums">{formatINR(cogs.total_cogs)}</span>
+                </div>
               </div>
             </div>
           )}
@@ -305,19 +299,19 @@ function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
           {/* BOM */}
           {detail?.bom?.length > 0 && (
             <div>
-              <h4 className="font-medium text-slate-700 mb-2 text-sm uppercase tracking-wide">Bill of Materials</h4>
+              <h4 className="font-semibold text-[#7A827D] mb-2.5 text-xs uppercase tracking-wider">Bill of Materials</h4>
               <div className="table-wrapper">
                 <table>
-                  <thead><tr><th>Material</th><th>Qty / Unit</th><th>Cost</th></tr></thead>
+                  <thead><tr><th>Material</th><th>Qty / Unit</th><th className="text-right">Cost</th></tr></thead>
                   <tbody>
                     {detail.bom.map((b, i) => {
                       const unitCost = b.avg_cost_per_unit || b.cost_per_unit || 0;
                       const lineTotal = b.quantity_per_unit * unitCost;
                       return (
                         <tr key={i}>
-                          <td className="font-medium">{b.material_name}</td>
-                          <td>{b.quantity_per_unit} {b.unit || 'unit'}</td>
-                          <td>{formatINR(lineTotal)}</td>
+                          <td className="font-medium text-[#26332F]">{b.material_name}</td>
+                          <td className="tabular-nums">{b.quantity_per_unit} {b.unit || 'unit'}</td>
+                          <td className="text-right font-medium tabular-nums">{formatINR(lineTotal)}</td>
                         </tr>
                       );
                     })}
@@ -330,10 +324,10 @@ function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
           {/* Platform Prices */}
           {detail?.platform_prices && (
             <div>
-              <h4 className="font-medium text-slate-700 mb-2 text-sm uppercase tracking-wide">Platform Pricing</h4>
+              <h4 className="font-semibold text-[#7A827D] mb-2.5 text-xs uppercase tracking-wider">Platform Pricing</h4>
               <div className="table-wrapper">
                 <table>
-                  <thead><tr><th>Platform</th><th>Price</th><th>Commission</th><th>Profit</th><th>Margin</th></tr></thead>
+                  <thead><tr><th>Platform</th><th>Price</th><th>Commission</th><th>Profit</th><th className="text-right">Margin</th></tr></thead>
                   <tbody>
                     {PLATFORMS.filter(p => detail.platform_prices[p] > 0).map(p => {
                       const price = detail.platform_prices[p] ?? 0;
@@ -344,10 +338,10 @@ function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
                       return (
                         <tr key={p}>
                           <td><span className={`badge platform-${p}`}>{p}</span></td>
-                          <td className="font-semibold">{formatINR(price)}</td>
-                          <td>{commission}% ({formatINR(commAmt)})</td>
-                          <td>{formatINR(profit)}</td>
-                          <td className={`font-bold ${marginColor(margin)}`}>{margin.toFixed(1)}%</td>
+                          <td className="font-semibold tabular-nums">{formatINR(price)}</td>
+                          <td className="text-xs text-[#7A827D] tabular-nums">{commission}% ({formatINR(commAmt)})</td>
+                          <td className="tabular-nums">{formatINR(profit)}</td>
+                          <td className={`font-semibold text-right tabular-nums ${marginColor(margin)}`}>{margin.toFixed(1)}%</td>
                         </tr>
                       );
                     })}
@@ -358,9 +352,13 @@ function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
           )}
 
           {isAdmin && (
-            <div className="flex gap-3 pt-2">
-              <button onClick={onEdit} className="btn-secondary flex-1">✏️ Edit</button>
-              <button onClick={onDelete} className="btn-danger flex-1">🗑️ Delete</button>
+            <div className="flex gap-3 pt-4 border-t border-[#E9E5DB]">
+              <button onClick={onEdit} className="btn-secondary flex-1">
+                <IconEdit className="w-4 h-4" /> Edit
+              </button>
+              <button onClick={onDelete} className="btn-danger flex-1">
+                <IconTrash className="w-4 h-4" /> Delete
+              </button>
             </div>
           )}
         </div>
@@ -376,30 +374,36 @@ function ProductCard({ product, onClick }) {
     queryFn: () => api.get(`/products/${product.id}/cogs`).then(r => r.data),
     staleTime: 10 * 60 * 1000,
   });
+  const isLowStock = (product.stock_quantity ?? 0) <= (product.reorder_threshold ?? 0);
+
   return (
-    <div onClick={onClick}
-      className="card cursor-pointer hover:shadow-md hover:border-violet-200 transition-all duration-200 group">
-      <div className="flex items-start gap-4">
-        <div className="w-16 h-16 rounded-xl bg-violet-50 flex items-center justify-center text-3xl shrink-0 group-hover:bg-violet-100 transition-colors">
-          🧸
+    <div
+      onClick={onClick}
+      className="card p-5 cursor-pointer hover:shadow-card-hover hover:border-[#78947D] transition-all duration-200 group flex flex-col justify-between"
+    >
+      <div className="flex items-start gap-3.5">
+        <div className="w-12 h-12 rounded-xl bg-[#F3F7F3] border border-[#DCE8DC] flex items-center justify-center text-[#193C32] shrink-0 group-hover:bg-[#DCE8DC]/70 transition-colors">
+          <IconProducts className="w-5 h-5" />
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-slate-800 truncate">{product.name}</h3>
-          <p className="text-xs text-slate-400 mt-0.5">SKU: {product.sku}</p>
+          <h3 className="font-semibold text-[#26332F] text-[15px] truncate">{product.name}</h3>
+          <p className="text-xs text-[#7A827D] font-mono mt-0.5 truncate">SKU: {product.sku}</p>
           {product.category && (
-            <span className="badge bg-violet-50 text-violet-600 mt-1">{product.category}</span>
+            <span className="badge bg-[#F7F6F1] text-[#26332F] border border-[#E9E5DB] mt-2">
+              {product.category}
+            </span>
           )}
         </div>
       </div>
-      <div className="mt-3 pt-3 border-t border-slate-50 grid grid-cols-2 gap-2 text-xs">
+
+      <div className="mt-4 pt-3.5 border-t border-[#F1EFE8] grid grid-cols-2 gap-3 text-xs">
         <div>
-          <p className="text-slate-400">COGS</p>
-          <p className="font-semibold text-slate-700">{cogs ? formatINR(cogs.total_cogs) : '—'}</p>
+          <p className="text-[#7A827D]">COGS</p>
+          <p className="font-semibold text-[#26332F] tabular-nums mt-0.5">{cogs ? formatINR(cogs.total_cogs) : '—'}</p>
         </div>
         <div>
-          <p className="text-slate-400">Stock</p>
-          <p className={`font-semibold ${(product.stock_quantity ?? 0) <= (product.reorder_threshold ?? 0)
-            ? 'text-rose-600' : 'text-slate-700'}`}>
+          <p className="text-[#7A827D]">Stock</p>
+          <p className={`font-semibold tabular-nums mt-0.5 ${isLowStock ? 'text-[#9E4A30]' : 'text-[#193C32]'}`}>
             {product.stock_quantity ?? 0} pcs
           </p>
         </div>
@@ -416,11 +420,11 @@ export default function ProductsPage() {
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
-  const [formModal, setFormModal] = useState(null);    // null | 'add' | {product}
+  const [formModal, setFormModal] = useState(null);
   const [detailProduct, setDetailProduct] = useState(null);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
-  const { plan, usage, isLimitReached } = usePlan();
+  const { plan, isLimitReached } = usePlan();
 
   const { data: productsData, isLoading } = useQuery({
     queryKey: ['products', search, category],
@@ -459,34 +463,53 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Products</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Catalog, BOM, and platform pricing</p>
-        </div>
-        {isAdmin && (
-          <button onClick={handleAddProduct} className="btn-primary">+ Add Product</button>
-        )}
-      </div>
+      <PageHeader
+        title="Products"
+        subtitle="Catalog, Bill of Materials (BOM), and multi-platform pricing"
+        actions={
+          isAdmin && (
+            <button onClick={handleAddProduct} className="btn-primary">
+              <IconPlus className="w-4 h-4" />
+              Add Product
+            </button>
+          )
+        }
+      />
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <input className="input max-w-xs" placeholder="🔍 Search products…"
-          value={search} onChange={e => setSearch(e.target.value)} />
-        <select className="select w-44" value={category} onChange={e => setCategory(e.target.value)}>
+      <div className="card p-4 flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <IconSearch className="w-4 h-4 text-[#7A827D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            className="input input-sm pl-9"
+            placeholder="Search products by name or SKU…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+        </div>
+        <select className="select-sm w-48" value={category} onChange={e => setCategory(e.target.value)}>
           <option value="">All Categories</option>
           {categories.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
+        <span className="ml-auto text-xs font-medium text-[#7A827D] tabular-nums">
+          {products.length} {products.length === 1 ? 'product' : 'products'}
+        </span>
       </div>
 
       {/* Main product catalog display */}
-      {isLoading ? <Spinner /> : products.length === 0 ? (
-        <div className="card text-center py-16">
-          <p className="text-4xl mb-3">🧸</p>
-          <p className="text-slate-500 font-medium">No products found.</p>
-        </div>
+      {isLoading ? <Spinner label="Loading product catalog..." /> : products.length === 0 ? (
+        <EmptyState
+          icon={<IconProducts className="w-5 h-5" />}
+          title="No products found"
+          description={search || category ? 'Try adjusting your search or category filter.' : 'Create your first product and configure its Bill of Materials.'}
+          action={isAdmin && !search && !category && (
+            <button onClick={handleAddProduct} className="btn-primary btn-sm">
+              <IconPlus className="w-4 h-4" /> Add Product
+            </button>
+          )}
+        />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {products.map(p => (
             <ProductCard key={p.id} product={p} onClick={() => setDetailProduct(p)} />
           ))}
