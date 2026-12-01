@@ -14,14 +14,14 @@
 # and guarantees /api/* requests cannot accidentally fall through to index.html.
 [[redirects]]
   from = "/api/*"
-  to = "https://knotique-backend.onrender.com/api/:splat"
+  to = "https://nsfb-9108.onrender.com/api/:splat"
   status = 200
   force = true
 
 # Reverse-proxy /uploads/* directly to backend to prevent SPA HTML fallback on media
 [[redirects]]
   from = "/uploads/*"
-  to = "https://knotique-backend.onrender.com/uploads/:splat"
+  to = "https://nsfb-9108.onrender.com/uploads/:splat"
   status = 200
   force = true
 
