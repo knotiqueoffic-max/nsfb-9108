@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
@@ -156,6 +157,8 @@ function AddUserModal({ onClose }) {
     mutationFn: (data) => api.post('/auth/register', data).then(r => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['workers'] });
+      qc.invalidateQueries({ queryKey: ['org-users'] });
+      qc.invalidateQueries({ queryKey: ['tenant-usage'] });
       toast.success('User created!');
       onClose();
     },
@@ -221,18 +224,20 @@ function UserManagement() {
   const qc = useQueryClient();
   const [addModal, setAddModal] = useState(false);
   const { data, isLoading } = useQuery({
-    queryKey: ['workers'],
-    queryFn: () => api.get('/workers').then(r => r.data),
+    queryKey: ['org-users', { settingsPreview: true }],
+    queryFn: () => api.get('/users').then(r => r.data),
   });
-  const workers = data?.workers ?? data ?? [];
+  const orgUsers = data?.users ?? [];
 
   const deleteUserMutation = useMutation({
-    mutationFn: (id) => api.deleteWorker(id),
+    mutationFn: (id) => api.delete(`/users/${id}`).then(r => r.data),
     onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['org-users'] });
       qc.invalidateQueries({ queryKey: ['workers'] });
-      toast.success(res?.message || 'User deleted permanently');
+      qc.invalidateQueries({ queryKey: ['tenant-usage'] });
+      toast.success(res?.message || 'User removed safely');
     },
-    onError: (err) => toast.error(err.response?.data?.error || 'Failed to delete user'),
+    onError: (err) => toast.error(err.response?.data?.message || err.response?.data?.error || 'Failed to delete user'),
   });
 
   return (
@@ -240,11 +245,14 @@ function UserManagement() {
       <div className="card-header">
         <div>
           <h2 className="section-title">User Management</h2>
-          <p className="text-[#7A827D] text-xs mt-0.5">All workspace users and role assignments</p>
+          <p className="text-[#7A827D] text-xs mt-0.5">All organization members, roles, and access statuses</p>
         </div>
-        <button onClick={() => setAddModal(true)} className="btn-primary btn-sm">
-          <IconPlus className="w-3.5 h-3.5" /> Add User
-        </button>
+        <div className="flex items-center gap-2">
+          <Link to="/users" className="btn-secondary btn-sm">Open Full User Console</Link>
+          <button onClick={() => setAddModal(true)} className="btn-primary btn-sm">
+            <IconPlus className="w-3.5 h-3.5" /> Add User
+          </button>
+        </div>
       </div>
       {isLoading ? <Spinner /> : (
         <div className="table-wrapper">
@@ -253,36 +261,40 @@ function UserManagement() {
               <tr><th>Name</th><th>Email</th><th>Role</th><th>Wage Mode</th><th>Status</th><th className="text-right">Actions</th></tr>
             </thead>
             <tbody>
-              {workers.length === 0
+              {orgUsers.length === 0
                 ? <tr><td colSpan={6} className="text-center text-[#7A827D] py-8">No users yet.</td></tr>
-                : workers.map(w => (
-                  <tr key={w.id}>
-                    <td className="font-medium text-[#26332F]">{w.name}</td>
-                    <td className="text-[#7A827D] text-xs">{w.email}</td>
+                : orgUsers.map(u => {
+                  const st = u.account_status || (u.is_active ? 'active' : 'suspended');
+                  return (
+                  <tr key={u.id}>
+                    <td className="font-medium text-[#26332F]">{u.name}</td>
+                    <td className="text-[#7A827D] text-xs">{u.email}</td>
                     <td>
                       <span className={`badge capitalize ${
-                        w.role === 'admin'
+                        ['owner', 'admin'].includes(u.role)
                           ? 'bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/30'
                           : 'bg-[#F7F6F1] text-[#26332F] border border-[#E9E5DB]'
-                      }`}>{w.role}</span>
+                      }`}>{u.role === 'worker' ? 'Crocheter' : u.role}</span>
                     </td>
-                    <td className="text-[#7A827D] capitalize text-xs">{w.wage_mode?.replace('_', ' ') ?? '—'}</td>
+                    <td className="text-[#7A827D] capitalize text-xs">{u.wage_mode?.replace('_', ' ') ?? '—'}</td>
                     <td>
-                      <span className={`badge ${
-                        w.status !== 'inactive'
+                      <span className={`badge capitalize ${
+                        st === 'active'
                           ? 'bg-[#DCE8DC]/70 text-[#193C32] border border-[#78947D]/30'
-                          : 'bg-[#F7F6F1] text-[#7A827D] border border-[#E9E5DB]'
+                          : st === 'suspended'
+                            ? 'bg-[#FDF4F0] text-[#9E4A30] border border-[#D97757]/35'
+                            : 'bg-[#FBF6EF] text-[#8F6230] border border-[#C99558]/35'
                       }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${w.status !== 'inactive' ? 'bg-[#193C32]' : 'bg-[#7A827D]'}`} />
-                        {w.status !== 'inactive' ? 'Active' : 'Inactive'}
+                        <span className={`w-1.5 h-1.5 rounded-full ${st === 'active' ? 'bg-[#193C32]' : st === 'suspended' ? 'bg-[#D97757]' : 'bg-[#C99558]'}`} />
+                        {st}
                       </span>
                     </td>
                     <td className="text-right">
-                      {w.id !== authUser?.id && (
+                      {u.can_manage && u.id !== authUser?.id && (
                         <button
                           onClick={() => {
-                            if (window.confirm(`Delete user "${w.name}"? This action cannot be undone.`)) {
-                              deleteUserMutation.mutate(w.id);
+                            if (window.confirm(`Remove user "${u.name}"?`)) {
+                              deleteUserMutation.mutate(u.id);
                             }
                           }}
                           disabled={deleteUserMutation.isPending}
@@ -294,7 +306,8 @@ function UserManagement() {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
             </tbody>
           </table>
         </div>
@@ -308,11 +321,19 @@ function UserManagement() {
 function ChangePassword() {
   const { register, handleSubmit, reset, watch, formState: { errors } } = useForm();
   const mutation = useMutation({
-    mutationFn: (data) => api.put('/auth/change-password', data).then(r => r.data),
-    onSuccess: () => { toast.success('Password changed!'); reset(); },
+    mutationFn: ({ currentPassword, newPassword }) =>
+      api.put('/auth/change-password', { currentPassword, newPassword }).then(r => r.data),
+    onSuccess: (res) => {
+      if (res?.token) {
+        const currentUser = useAuthStore.getState().user;
+        if (currentUser) useAuthStore.getState().login(res.token, currentUser);
+      }
+      toast.success(res?.message || 'Password changed!');
+      reset();
+    },
     onError: (e) => toast.error(e?.response?.data?.error || 'Failed to change password.'),
   });
-  const newPwd = watch('new_password');
+  const newPwd = watch('newPassword');
   return (
     <div className="card">
       <div className="card-header">
@@ -324,23 +345,23 @@ function ChangePassword() {
       <form onSubmit={handleSubmit(d => mutation.mutate(d))} className="space-y-4 max-w-md">
         <div>
           <label className="label">Current Password *</label>
-          <input type="password" className={`input ${errors.current_password ? 'border-[#D97757]' : ''}`}
-            {...register('current_password', { required: 'Required' })} />
+          <input type="password" className={`input ${errors.currentPassword ? 'border-[#D97757]' : ''}`}
+            {...register('currentPassword', { required: 'Required' })} />
         </div>
         <div>
           <label className="label">New Password *</label>
-          <input type="password" className={`input ${errors.new_password ? 'border-[#D97757]' : ''}`}
-            {...register('new_password', { required: 'Required', minLength: { value: 6, message: 'Min 6 chars' } })} />
-          {errors.new_password && <p className="text-[#D97757] text-xs mt-1">{errors.new_password.message}</p>}
+          <input type="password" className={`input ${errors.newPassword ? 'border-[#D97757]' : ''}`}
+            {...register('newPassword', { required: 'Required', minLength: { value: 6, message: 'Min 6 chars' } })} />
+          {errors.newPassword && <p className="text-[#D97757] text-xs mt-1">{errors.newPassword.message}</p>}
         </div>
         <div>
           <label className="label">Confirm New Password *</label>
-          <input type="password" className={`input ${errors.confirm_password ? 'border-[#D97757]' : ''}`}
-            {...register('confirm_password', {
+          <input type="password" className={`input ${errors.confirmPassword ? 'border-[#D97757]' : ''}`}
+            {...register('confirmPassword', {
               required: 'Required',
               validate: v => v === newPwd || 'Passwords do not match',
             })} />
-          {errors.confirm_password && <p className="text-[#D97757] text-xs mt-1">{errors.confirm_password.message}</p>}
+          {errors.confirmPassword && <p className="text-[#D97757] text-xs mt-1">{errors.confirmPassword.message}</p>}
         </div>
         <button type="submit" disabled={mutation.isPending} className="btn-primary btn-sm">
           <IconLock className="w-3.5 h-3.5" />
@@ -651,7 +672,7 @@ function ConnectorStatus() {
     queryFn: () => api.get('/connectors/status').then(r => r.data),
   });
 
-  const platforms = data?.platforms ?? [];
+  const platforms = Array.isArray(data) ? data : (data?.platforms ?? []);
 
   return (
     <div className="card">
@@ -826,6 +847,7 @@ function DangerZone() {
 export default function SettingsPage() {
   const { user } = useAuthStore();
   const isAdmin = ['owner', 'admin', 'super_admin'].includes(user?.role);
+  const isOwner = ['owner', 'super_admin'].includes(user?.role);
 
   const { data: settingsData, isLoading } = useQuery({
     queryKey: ['settings'],
@@ -851,7 +873,7 @@ export default function SettingsPage() {
             </>
           )}
           <UserManagement />
-          <DatabaseBackup />
+          {isOwner && <DatabaseBackup />}
           <ConnectorStatus />
         </>
       )}

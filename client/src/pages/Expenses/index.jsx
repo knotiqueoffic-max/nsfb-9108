@@ -33,10 +33,17 @@ function formatCurrency(v) {
   return '₹' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const today = () => new Date().toISOString().split('T')[0];
+const toLocalYmd = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => toLocalYmd(new Date());
 const monthStart = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+};
+const daysAgo30 = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - 30);
+  return toLocalYmd(d);
 };
 
 const EMPTY_FORM = {
@@ -57,7 +64,7 @@ export default function ExpensesPage() {
 
   const [filterCategory, setFilterCategory]   = useState('all');
   const [filterPayment, setFilterPayment]     = useState('all');
-  const [filterStart, setFilterStart]         = useState(monthStart());
+  const [filterStart, setFilterStart]         = useState(daysAgo30());
   const [filterEnd, setFilterEnd]             = useState(today());
   const [searchQuery, setSearchQuery]         = useState('');
 
@@ -251,7 +258,7 @@ export default function ExpensesPage() {
         <div className="tab-group">
           {[
             { label: 'This Month', start: monthStart(), end: today() },
-            { label: 'Last 30d',   start: (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().split('T')[0]; })(), end: today() },
+            { label: 'Last 30d',   start: daysAgo30(), end: today() },
             { label: 'This Year',  start: `${new Date().getFullYear()}-01-01`, end: today() },
           ].map(p => (
             <button

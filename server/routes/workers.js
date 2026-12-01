@@ -17,38 +17,77 @@ router.get('/', workerManagerOnly, async (req, res) => {
     .where('tenant_id', req.tenant_id)
     .whereIn('role', [ROLES.WORKER, 'crocheter'])
     .orderBy('name')
-    .select('id', 'name', 'email', 'phone', 'role', 'wage_mode', 'wage_rate', 'is_active', 'status', 'created_at', 'tenant_id');
+    .select('id', 'name', 'email', 'phone', 'role', 'wage_mode', 'wage_rate', 'description', 'is_active', 'status', 'created_at', 'tenant_id');
   if (active !== undefined) query = query.where('is_active', active === 'true');
   const workers = await query;
-  res.json(workers);
+
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const workerIds = workers.map((w) => w.id);
+  const statsMap = {};
+  if (workerIds.length > 0) {
+    const rows = await db('production_entries')
+      .where('tenant_id', req.tenant_id)
+      .whereIn('worker_id', workerIds)
+      .where('production_date', '>=', thirtyDaysAgo)
+      .groupBy('worker_id')
+      .select(
+        'worker_id',
+        db.raw('SUM(quantity) as pieces_30d'),
+        db.raw('SUM(labor_cost) as earnings_30d'),
+        db.raw('COUNT(id) as entry_count_30d')
+      );
+    rows.forEach((r) => {
+      statsMap[r.worker_id] = {
+        pieces_30d: parseInt(r.pieces_30d || 0, 10),
+        earnings_30d: parseFloat(Number(r.earnings_30d || 0).toFixed(2)),
+        entry_count_30d: parseInt(r.entry_count_30d || 0, 10),
+      };
+    });
+  }
+
+  res.json(
+    workers.map((w) => ({
+      ...w,
+      pieces_30d: statsMap[w.id]?.pieces_30d ?? 0,
+      earnings_30d: statsMap[w.id]?.earnings_30d ?? 0,
+      entry_count_30d: statsMap[w.id]?.entry_count_30d ?? 0,
+    }))
+  );
 });
 
 // GET /api/workers/:id — manager or self; tenant-scoped
 router.get('/:id', async (req, res) => {
   const isManager = [ROLES.OWNER, ROLES.ADMIN, ROLES.VENDOR, ROLES.SUBVENDOR, ROLES.SUPER_ADMIN].includes(req.user.role);
-  if (!isManager && req.user.id !== parseInt(req.params.id)) {
+  if (!isManager && req.user.id !== parseInt(req.params.id, 10)) {
     return res.status(403).json({ error: 'Access denied' });
   }
 
   const worker = await db('users')
     .where('id', req.params.id)
     .where('tenant_id', req.tenant_id)
-    .select('id', 'name', 'email', 'phone', 'role', 'wage_mode', 'wage_rate', 'is_active', 'status', 'created_at')
+    .select('id', 'name', 'email', 'phone', 'role', 'wage_mode', 'wage_rate', 'description', 'is_active', 'status', 'created_at')
     .first();
   if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  const stats = await db('production_entries')
-    .where('worker_id', req.params.id)
-    .where('tenant_id', req.tenant_id)
-    .where('production_date', '>=', thirtyDaysAgo)
-    .select(
-      db.raw('SUM(quantity) as total_pieces'),
-      db.raw('SUM(labor_cost) as total_earnings'),
-      db.raw('COUNT(id) as entry_count')
-    ).first();
+  const [stats, portfolio] = await Promise.all([
+    db('production_entries')
+      .where('worker_id', req.params.id)
+      .where('tenant_id', req.tenant_id)
+      .where('production_date', '>=', thirtyDaysAgo)
+      .select(
+        db.raw('SUM(quantity) as total_pieces'),
+        db.raw('SUM(labor_cost) as total_earnings'),
+        db.raw('COUNT(id) as entry_count')
+      )
+      .first(),
+    db('crocheter_portfolios')
+      .where('user_id', req.params.id)
+      .where('tenant_id', req.tenant_id)
+      .orderBy('created_at', 'desc'),
+  ]);
 
-  res.json({ ...worker, stats });
+  res.json({ ...worker, stats, portfolio });
 });
 
 // POST /api/workers — manager only; inserts into same tenant
@@ -56,14 +95,23 @@ router.post('/', workerManagerOnly, [
   body('name').trim().notEmpty().withMessage('Worker name is required'),
   body('email').isEmail().normalizeEmail().withMessage('Valid email is required'),
   body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
-  body('wage_mode').isIn(['per_piece', 'per_hour', 'per_day']),
-  body('wage_rate').isFloat({ min: 0 }),
+  body('wage_mode').optional().isIn(['per_piece', 'per_hour', 'per_day']),
+  body('wage_rate').optional().isFloat({ min: 0 }),
   body('phone').optional().trim(),
+  body('description').optional().trim(),
 ], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
-  const { name, email, password, wage_mode, wage_rate, phone } = req.body;
+  const {
+    name,
+    email,
+    password,
+    wage_mode = 'per_piece',
+    wage_rate = 0,
+    phone,
+    description,
+  } = req.body;
 
   // Check plan limits for max_workers
   const tenant = await db('tenants').where('id', req.tenant_id).first();
@@ -104,12 +152,13 @@ router.post('/', workerManagerOnly, [
     is_active: true,
     token_version: 1,
     wage_mode,
-    wage_rate: parseFloat(wage_rate),
+    wage_rate: parseFloat(wage_rate || 0),
+    description: description || null,
   }).returning('id');
   const workerId = typeof id === 'object' ? id.id : id;
 
   const worker = await db('users').where('id', workerId)
-    .select('id', 'name', 'email', 'phone', 'role', 'wage_mode', 'wage_rate', 'is_active', 'status', 'tenant_id').first();
+    .select('id', 'name', 'email', 'phone', 'role', 'wage_mode', 'wage_rate', 'description', 'is_active', 'status', 'tenant_id').first();
 
   await logAuditEvent({
     tenant_id: req.tenant_id,
@@ -132,10 +181,11 @@ router.put('/:id', workerManagerOnly, async (req, res) => {
     .first();
   if (!existing) return res.status(404).json({ error: 'Worker not found' });
 
-  const { name, phone, wage_mode, wage_rate, is_active, status, password } = req.body;
+  const { name, phone, wage_mode, wage_rate, description, is_active, status, password } = req.body;
   const updateData = {};
   if (name !== undefined) updateData.name = name;
   if (phone !== undefined) updateData.phone = phone;
+  if (description !== undefined) updateData.description = description;
   if (wage_mode !== undefined) updateData.wage_mode = wage_mode;
   if (wage_rate !== undefined) updateData.wage_rate = parseFloat(wage_rate);
 
@@ -162,7 +212,7 @@ router.put('/:id', workerManagerOnly, async (req, res) => {
 
   await db('users').where('id', req.params.id).where('tenant_id', req.tenant_id).update(updateData);
   const worker = await db('users').where('id', req.params.id)
-    .select('id', 'name', 'email', 'phone', 'role', 'wage_mode', 'wage_rate', 'is_active', 'status').first();
+    .select('id', 'name', 'email', 'phone', 'role', 'wage_mode', 'wage_rate', 'description', 'is_active', 'status').first();
 
   await logAuditEvent({
     tenant_id: req.tenant_id,

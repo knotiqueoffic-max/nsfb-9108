@@ -35,19 +35,18 @@ async function createCustomer(tenantId, name, email) {
   let customerId;
 
   if (isMockMode) {
-    customerId = `cust_mock_${Math.random().toString(36).substr(2, 9)}`;
+    customerId = `cust_mock_${crypto.randomBytes(5).toString('hex')}`;
   } else {
     try {
       const response = await razorpay.customers.create({
         name,
         email,
-        fail_existing: 0, // don't fail if email already exists
+        fail_existing: 0,
       });
       customerId = response.id;
     } catch (err) {
       console.error('Razorpay Customer Error:', err);
-      // Fallback in case of api error
-      customerId = `cust_fallback_${Math.random().toString(36).substr(2, 9)}`;
+      customerId = `cust_fallback_${crypto.randomBytes(5).toString('hex')}`;
     }
   }
 
@@ -58,13 +57,17 @@ async function createCustomer(tenantId, name, email) {
 /**
  * Generates/creates a subscription for a tenant.
  * planId can be 'starter' | 'growth' | 'business'
+ * billingCycle can be 'monthly' | 'yearly'
  */
-async function createSubscription(tenantId, planId) {
+async function createSubscription(tenantId, planId, billingCycle = 'monthly') {
   const tenant = await db('tenants').where('id', tenantId).first();
   if (!tenant) throw new Error('Tenant not found');
 
   const plan = await db('plans').where('id', planId).first();
   if (!plan) throw new Error('Plan not found');
+
+  const cycle = billingCycle === 'yearly' ? 'yearly' : 'monthly';
+  const amountPaise = cycle === 'yearly' ? plan.price_yearly : plan.price_monthly;
 
   // Ensure customer exists
   const owner = await db('users').where('id', tenant.owner_id).first();
@@ -74,71 +77,90 @@ async function createSubscription(tenantId, planId) {
   let shortUrl = '';
 
   if (isMockMode) {
-    subscriptionId = `sub_mock_${Math.random().toString(36).substr(2, 9)}`;
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Payment gateway credentials are missing in production environment.');
+    }
+    subscriptionId = `sub_mock_${crypto.randomBytes(6).toString('hex')}`;
     shortUrl = `https://mock.razorpay.com/subscription/${subscriptionId}`;
   } else {
-    // Razorpay subscription plan mappings
-    // During actual setup, you map Knotique local plans to Razorpay Plan IDs.
-    // We expect these in environment variables or configuration settings.
-    let razorpayPlanId = process.env[`RAZORPAY_PLAN_${planId.toUpperCase()}`];
+    let razorpayPlanId =
+      process.env[`RAZORPAY_PLAN_${planId.toUpperCase()}_${cycle.toUpperCase()}`] ||
+      (cycle === 'monthly' ? process.env[`RAZORPAY_PLAN_${planId.toUpperCase()}`] : null);
 
     if (!razorpayPlanId) {
-      // Create a plan on-the-fly or fallback to local mock if none configured
-      try {
-        const rpPlan = await razorpay.plans.create({
-          period: 'monthly',
-          interval: 1,
-          item: {
-            name: `${plan.name} Subscription`,
-            amount: plan.price_monthly, // in paise
-            currency: 'INR',
-          },
-        });
-        razorpayPlanId = rpPlan.id;
-      } catch (err) {
-        console.error('Razorpay Plan Create failed, fallback to mock subscription', err);
-        subscriptionId = `sub_mock_plan_${Math.random().toString(36).substr(2, 9)}`;
-        shortUrl = `https://mock.razorpay.com/subscription/${subscriptionId}`;
-      }
+      const rpPlan = await razorpay.plans.create({
+        period: cycle,
+        interval: 1,
+        item: {
+          name: `${plan.name} (${cycle}) Subscription`,
+          amount: amountPaise,
+          currency: 'INR',
+        },
+      });
+      razorpayPlanId = rpPlan.id;
     }
 
-    if (!subscriptionId && razorpayPlanId) {
-      try {
-        const rpSub = await razorpay.subscriptions.create({
-          plan_id: razorpayPlanId,
-          customer_id: customerId,
-          total_count: 12, // 12 billing cycles
-          quantity: 1,
-          customer_notify: 1,
-        });
-        subscriptionId = rpSub.id;
-        shortUrl = rpSub.short_url || '';
-      } catch (err) {
-        console.error('Razorpay Subscription Create error:', err);
-        throw new Error(err.message || 'Failed to create Razorpay subscription');
-      }
-    }
+    const rpSub = await razorpay.subscriptions.create({
+      plan_id: razorpayPlanId,
+      customer_id: customerId,
+      total_count: cycle === 'yearly' ? 5 : 12,
+      quantity: 1,
+      customer_notify: 1,
+    });
+    subscriptionId = rpSub.id;
+    shortUrl = rpSub.short_url || '';
   }
 
-  // Update tenant details
+  // Store initiated subscription ID only; never upgrade plan_id before payment verification.
   await db('tenants').where('id', tenantId).update({
     razorpay_subscription_id: subscriptionId,
-    plan_id:                  planId,
+    updated_at: db.fn.now(),
   });
 
-  return { subscriptionId, shortUrl };
+  return {
+    subscriptionId,
+    shortUrl,
+    amountPaise,
+    currency: 'INR',
+    billingCycle: cycle,
+    isMock: isMockMode,
+  };
+}
+
+/**
+ * Fetches live subscription billing period dates from Razorpay when configured.
+ */
+async function fetchSubscriptionDetails(subscriptionId) {
+  if (!subscriptionId || isMockMode || String(subscriptionId).startsWith('sub_mock')) {
+    return { current_start: null, current_end: null, status: null };
+  }
+  try {
+    const sub = await razorpay.subscriptions.fetch(subscriptionId);
+    return {
+      current_start: sub?.current_start ? new Date(sub.current_start * 1000).toISOString() : null,
+      current_end: sub?.current_end ? new Date(sub.current_end * 1000).toISOString() : null,
+      status: sub?.status || null,
+    };
+  } catch (err) {
+    console.error('Failed to fetch Razorpay subscription details:', err);
+    return { current_start: null, current_end: null, status: null };
+  }
 }
 
 /**
  * Cancel an active subscription in Razorpay.
  */
 async function cancelSubscription(subscriptionId) {
-  if (isMockMode || subscriptionId.startsWith('sub_mock')) {
+  if (!subscriptionId) return { status: 'cancelled' };
+  if (isMockMode || String(subscriptionId).startsWith('sub_mock')) {
+    if (process.env.NODE_ENV === 'production' && String(subscriptionId).startsWith('sub_mock')) {
+      throw new Error('Mock subscriptions cannot exist in production.');
+    }
     return { status: 'cancelled' };
   }
 
   try {
-    const response = await razorpay.subscriptions.cancel(subscriptionId, false); // cancel at end of cycle
+    const response = await razorpay.subscriptions.cancel(subscriptionId, false);
     return response;
   } catch (err) {
     console.error('Razorpay Subscription Cancel Error:', err);
@@ -150,17 +172,22 @@ async function cancelSubscription(subscriptionId) {
  * Validate webhook signature from Razorpay.
  */
 function validateWebhookSignature(signature, body) {
-  if (isMockMode) return true; // webhook simulation bypass
+  if (isMockMode && process.env.NODE_ENV !== 'production') return true;
+  if (!signature || !WEBHOOK_SECRET) return false;
   const expectedSignature = crypto
     .createHmac('sha256', WEBHOOK_SECRET)
     .update(JSON.stringify(body))
     .digest('hex');
-  return expectedSignature === signature;
+  const sigBuf = Buffer.from(String(signature));
+  const expBuf = Buffer.from(expectedSignature);
+  if (sigBuf.length !== expBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, expBuf);
 }
 
 module.exports = {
   createCustomer,
   createSubscription,
+  fetchSubscriptionDetails,
   cancelSubscription,
   validateWebhookSignature,
   isMockMode,

@@ -12,7 +12,7 @@ const {
   canCreateProductionRequest,
 } = require('../constants/roles');
 const { logAuditEvent } = require('../services/audit.service');
-const { uploadSubmissionMedia, SUBMISSIONS_DIR } = require('../middleware/upload');
+const { uploadSubmissionMedia, SUBMISSIONS_DIR, uploadAttachment, ATTACHMENTS_DIR } = require('../middleware/upload');
 
 router.use(authenticate);
 router.use((req, res, next) => {
@@ -528,12 +528,17 @@ router.get('/:id', async (req, res) => {
       submissions = submissions.map((s) => ({ ...s, media: mediaMap[s.id] || [] }));
     }
 
+    const attachments = await db('production_request_attachments')
+      .where('request_id', request.id)
+      .orderBy('created_at', 'desc');
+
     return res.json({
       request,
       is_issuer: true,
       bids,
       progress_logs: progressLogs,
       submissions,
+      attachments,
     });
   }
 
@@ -585,6 +590,10 @@ router.get('/:id', async (req, res) => {
     }
   }
 
+  const attachments = await db('production_request_attachments')
+    .where('request_id', request.id)
+    .orderBy('created_at', 'desc');
+
   res.json({
     request,
     is_issuer: false,
@@ -592,7 +601,80 @@ router.get('/:id', async (req, res) => {
     is_awardee: isAwardee,
     progress_logs: progressLogs,
     submissions,
+    attachments,
   });
+});
+
+// ─── GET /api/production-requests/:id/attachments ────────────────────────────
+router.get('/:id/attachments', async (req, res) => {
+  const request = await db('production_requests').where('id', req.params.id).first();
+  if (!request) return res.status(404).json({ error: 'Production request not found' });
+
+  const isIssuer = request.tenant_id === req.tenant_id;
+  const isEligible = isIssuer ? true : await isEligibleRecipient(req, request);
+  if (!isIssuer && !isEligible) return res.status(403).json({ error: 'Access denied' });
+
+  const attachments = await db('production_request_attachments')
+    .where('request_id', request.id)
+    .orderBy('created_at', 'desc');
+  res.json(attachments);
+});
+
+// ─── POST /api/production-requests/:id/attachments — Upload reference files ──
+router.post('/:id/attachments', uploadAttachment.array('files', 10), async (req, res) => {
+  const request = await db('production_requests').where('id', req.params.id).first();
+  if (!request) return res.status(404).json({ error: 'Production request not found' });
+  if (request.tenant_id !== req.tenant_id && req.user.role !== ROLES.SUPER_ADMIN) {
+    return res.status(403).json({ error: 'Only the issuer organization can attach reference files' });
+  }
+
+  const uploadedFiles = req.files || [];
+  if (uploadedFiles.length === 0) {
+    return res.status(400).json({ error: 'At least one attachment file is required' });
+  }
+
+  const inserted = [];
+  for (const f of uploadedFiles) {
+    const fileUrl = `/uploads/attachments/${f.filename}`;
+    const [newId] = await db('production_request_attachments').insert({
+      request_id: request.id,
+      tenant_id: request.tenant_id,
+      file_url: fileUrl,
+      file_name: f.originalname || f.filename,
+      file_type: f.mimetype || path.extname(f.originalname || '').replace('.', '') || 'application/octet-stream',
+      file_size: f.size || 0,
+      created_by: req.user.id,
+    }).returning('id');
+    const resolvedId = typeof newId === 'object' ? newId.id : newId;
+    const row = await db('production_request_attachments').where('id', resolvedId).first();
+    if (row) inserted.push(row);
+  }
+
+  res.status(201).json(inserted);
+});
+
+// ─── DELETE /api/production-requests/:id/attachments/:attachmentId ───────────
+router.delete('/:id/attachments/:attachmentId', async (req, res) => {
+  const request = await db('production_requests').where('id', req.params.id).first();
+  if (!request) return res.status(404).json({ error: 'Production request not found' });
+  if (request.tenant_id !== req.tenant_id && req.user.role !== ROLES.SUPER_ADMIN) {
+    return res.status(403).json({ error: 'Permission denied' });
+  }
+
+  const att = await db('production_request_attachments')
+    .where({ id: req.params.attachmentId, request_id: request.id })
+    .first();
+  if (!att) return res.status(404).json({ error: 'Attachment not found' });
+
+  await db('production_request_attachments').where('id', att.id).del();
+  if (att.file_url && att.file_url.startsWith('/uploads/attachments/')) {
+    const safeName = path.basename(att.file_url);
+    const fullPath = path.join(ATTACHMENTS_DIR, safeName);
+    if (fs.existsSync(fullPath)) {
+      try { fs.unlinkSync(fullPath); } catch { /* ignore cleanup error */ }
+    }
+  }
+  res.json({ message: 'Attachment deleted' });
 });
 
 // ─── 4. POST /api/production-requests/:id/bids — Submit private bid ────────────

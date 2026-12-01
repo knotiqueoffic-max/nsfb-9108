@@ -43,7 +43,7 @@ export default function OnboardingChecklist() {
       id: 'materials',
       title: 'Add your first raw material',
       description: 'Log threads, buttons, or accessories to track inventory and costs.',
-      completed: (usage?.products?.used || 0) > 0,
+      completed: (usage?.materials?.used ?? 0) > 0,
       actionLabel: 'Go to Materials',
       path: '/materials',
     },
@@ -51,7 +51,7 @@ export default function OnboardingChecklist() {
       id: 'products',
       title: 'Create your first product',
       description: 'Define your products, Bunch Size, and build their Bill of Materials (BOM).',
-      completed: (usage?.products?.used || 0) > 0,
+      completed: (usage?.products?.used ?? 0) > 0,
       actionLabel: 'Add Product',
       path: '/products',
     },
@@ -59,25 +59,19 @@ export default function OnboardingChecklist() {
       id: 'workers',
       title: 'Add your first team worker',
       description: 'Add team members with piece-rate, hourly, or daily wage contracts.',
-      completed: (usage?.workers?.used || 0) > 0,
-      actionLabel: 'Invite Worker',
-      path: '/workers',
+      completed: (usage?.workers?.used ?? 0) > 0,
+      actionLabel: 'Invite User',
+      path: '/users',
     },
     {
       id: 'production',
       title: 'Record your first production entry',
       description: 'Log work completed by team members to update finished stock and compute payouts.',
-      completed: (usage?.platforms?.used || 0) > 0,
+      completed: (usage?.production_entries?.used ?? 0) > 0,
       actionLabel: 'Log Production',
       path: '/production',
     },
   ];
-
-  // Preserve exact completion checks
-  tasks[0].completed = (usage?.products?.used > 0);
-  tasks[1].completed = (usage?.products?.used > 0);
-  tasks[2].completed = (usage?.workers?.used > 0);
-  tasks[3].completed = (usage?.platforms?.used > 0);
 
   const completedCount = tasks.filter(t => t.completed).length;
   const progressPercent = Math.round((completedCount / tasks.length) * 100);

@@ -1,4 +1,6 @@
 const router = require('express').Router();
+const fs = require('fs');
+const path = require('path');
 const bcrypt = require('bcryptjs');
 const { body, validationResult } = require('express-validator');
 const db = require('../db/database');
@@ -7,6 +9,7 @@ const { ROLES, ACCOUNT_STATUS, TENANT_TYPES, canAssignRole } = require('../const
 const { logAuditEvent } = require('../services/audit.service');
 const { verifyGoogleToken, getGoogleClientId, GoogleAuthError } = require('../services/google.service');
 const { deleteUserSafely } = require('../services/user.service');
+const { uploadPortfolio, PORTFOLIO_DIR } = require('../middleware/upload');
 
 // ─── Helper: build tenant-enriched user object ────────────────────────────────
 async function buildUserResponse(user) {
@@ -19,6 +22,7 @@ async function buildUserResponse(user) {
     role:                 user.role,
     status:               user.status || 'active',
     phone:                user.phone || null,
+    description:          user.description || null,
     wage_mode:            user.wage_mode,
     wage_rate:            user.wage_rate || 0,
     tenant_id:            user.tenant_id,
@@ -29,6 +33,10 @@ async function buildUserResponse(user) {
     plan_name:            plan?.name,
     subscription_status:  tenant?.subscription_status,
     trial_ends_at:        tenant?.trial_ends_at,
+    billing_cycle:        tenant?.billing_cycle || null,
+    plan_activated_at:    tenant?.plan_activated_at || null,
+    current_period_start: tenant?.current_period_start || null,
+    current_period_end:   tenant?.current_period_end || null,
     onboarding_dismissed: tenant?.onboarding_dismissed,
     google_profile_photo: user.google_profile_photo,
     auth_methods:         user.auth_methods,
@@ -82,7 +90,7 @@ router.post('/login', [
 router.get('/me', authenticate, async (req, res) => {
   const user = await db('users')
     .where('id', req.user.id)
-    .select('id', 'name', 'email', 'role', 'wage_mode', 'wage_rate', 'phone', 'status', 'token_version', 'tenant_id', 'google_profile_photo', 'auth_methods')
+    .select('id', 'name', 'email', 'role', 'wage_mode', 'wage_rate', 'phone', 'description', 'status', 'token_version', 'tenant_id', 'google_profile_photo', 'auth_methods')
     .first();
   if (!user) return res.status(404).json({ error: 'User not found' });
 
@@ -396,14 +404,16 @@ router.put('/profile', authenticate, [
   body('name').optional().trim().notEmpty(),
   body('phone').optional().trim(),
   body('notes').optional().trim(),
+  body('description').optional().trim(),
 ], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
-  const { name, phone, notes } = req.body;
+  const { name, phone, notes, description } = req.body;
   const updateData = {};
   if (name !== undefined) updateData.name = name;
   if (phone !== undefined) updateData.phone = phone;
+  if (description !== undefined) updateData.description = description;
   if (notes !== undefined && [ROLES.OWNER, ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(req.user.role)) {
     updateData.notes = notes;
   }
@@ -425,6 +435,50 @@ router.put('/profile', authenticate, [
   const updatedUser = await db('users').where('id', req.user.id).first();
   const userResponse = await buildUserResponse(updatedUser);
   res.json({ message: 'Profile updated successfully', user: userResponse });
+});
+
+// ─── GET /api/auth/portfolio — current user's craft portfolio items ───────────
+router.get('/portfolio', authenticate, async (req, res) => {
+  const items = await db('crocheter_portfolios')
+    .where('user_id', req.user.id)
+    .orderBy('created_at', 'desc');
+  res.json(items);
+});
+
+// ─── POST /api/auth/portfolio — upload a craft portfolio showcase image ───────
+router.post('/portfolio', authenticate, uploadPortfolio.single('image'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'Portfolio image file is required' });
+  }
+  const imageUrl = `/uploads/portfolio/${req.file.filename}`;
+  const [insertedId] = await db('crocheter_portfolios').insert({
+    user_id: req.user.id,
+    tenant_id: req.tenant_id || 0,
+    image_url: imageUrl,
+    title: req.body.title?.trim() || null,
+    caption: req.body.caption?.trim() || null,
+  }).returning('id');
+  const resolvedId = typeof insertedId === 'object' ? insertedId.id : insertedId;
+  const item = await db('crocheter_portfolios').where('id', resolvedId).first();
+  res.status(201).json(item);
+});
+
+// ─── DELETE /api/auth/portfolio/:id — remove a portfolio showcase image ──────
+router.delete('/portfolio/:id', authenticate, async (req, res) => {
+  const item = await db('crocheter_portfolios')
+    .where({ id: req.params.id, user_id: req.user.id })
+    .first();
+  if (!item) return res.status(404).json({ error: 'Portfolio item not found' });
+
+  await db('crocheter_portfolios').where('id', item.id).del();
+  if (item.image_url && item.image_url.startsWith('/uploads/portfolio/')) {
+    const safeName = path.basename(item.image_url);
+    const fullPath = path.join(PORTFOLIO_DIR, safeName);
+    if (fs.existsSync(fullPath)) {
+      try { fs.unlinkSync(fullPath); } catch { /* ignore cleanup error */ }
+    }
+  }
+  res.json({ message: 'Portfolio item removed' });
 });
 
 // ─── PUT /api/auth/change-password ────────────────────────────────────────────

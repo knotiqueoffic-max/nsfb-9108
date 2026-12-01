@@ -27,6 +27,10 @@ uploads/
 *.sqlite
 *.db
 
+# Local generated credentials & scratch docs
+*.local.md
+DEMO_CREDENTIALS.local.md
+
 # Editor & OS files
 .vscode/*
 !.vscode/extensions.json

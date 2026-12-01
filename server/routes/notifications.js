@@ -28,7 +28,7 @@ router.get('/', async (req, res) => {
           severity: m.stock_quantity === 0 ? 'critical' : 'warning',
           title: `Low Material Stock: ${m.name}`,
           message: `Stock is ${m.stock_quantity} ${m.unit} (reorder threshold is ${m.reorder_threshold} ${m.unit}).`,
-          link: '/inventory',
+          link: '/materials',
           timestamp: new Date().toISOString(),
         });
       });
@@ -67,7 +67,7 @@ router.get('/', async (req, res) => {
           severity: 'info',
           title: 'Pending Invitations',
           message: `You have ${pendingInvites.count} pending member invitation(s) awaiting acceptance.`,
-          link: '/settings',
+          link: '/users',
           timestamp: new Date().toISOString(),
         });
       }
@@ -87,7 +87,7 @@ router.get('/', async (req, res) => {
           severity: 'info',
           title: 'Unpaid Production Entries',
           message: `${pendingPayouts.count} piecework entries (₹${parseFloat(pendingPayouts.total_pending || 0).toFixed(2)}) ready for payout review.`,
-          link: '/payouts',
+          link: '/workers',
           timestamp: new Date().toISOString(),
         });
       }

@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const db = require('../db/database');
 const { authenticate, superAdminOnly } = require('../middleware/auth');
+const { logAuditEvent } = require('../services/audit.service');
 
 router.use(authenticate, superAdminOnly);
 
@@ -18,13 +19,12 @@ router.get('/tenants', async (req, res) => {
       )
       .orderBy('t.created_at', 'desc');
 
-    // Get count of workers and products for each tenant to show active usage
     const enrichedTenants = [];
     for (const tenant of tenants) {
       const [workers, products] = await Promise.all([
         db('users')
           .where('tenant_id', tenant.id)
-          .where('role', 'worker')
+          .whereIn('role', ['worker', 'crocheter'])
           .count('id as count')
           .first(),
         db('products')
@@ -35,8 +35,8 @@ router.get('/tenants', async (req, res) => {
 
       enrichedTenants.push({
         ...tenant,
-        workers_count:  parseInt(workers?.count || 0),
-        products_count: parseInt(products?.count || 0),
+        workers_count:  parseInt(workers?.count || 0, 10),
+        products_count: parseInt(products?.count || 0, 10),
       });
     }
 
@@ -49,19 +49,36 @@ router.get('/tenants', async (req, res) => {
 
 // ─── PUT /api/super-admin/tenants/:id — override details ──────────────────────
 router.put('/tenants/:id', async (req, res) => {
-  const { plan_id, subscription_status, trial_ends_at } = req.body;
+  const { plan_id, subscription_status, trial_ends_at, billing_cycle, current_period_end } = req.body;
   const tenantId = req.params.id;
 
   try {
     const tenant = await db('tenants').where('id', tenantId).first();
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
 
+    if (plan_id !== undefined) {
+      const plan = await db('plans').where('id', plan_id).first();
+      if (!plan) return res.status(400).json({ error: 'Invalid plan_id' });
+    }
+
     const updateData = { updated_at: db.fn.now() };
     if (plan_id !== undefined) updateData.plan_id = plan_id;
     if (subscription_status !== undefined) updateData.subscription_status = subscription_status;
     if (trial_ends_at !== undefined) updateData.trial_ends_at = trial_ends_at;
+    if (billing_cycle !== undefined) updateData.billing_cycle = billing_cycle;
+    if (current_period_end !== undefined) updateData.current_period_end = current_period_end;
 
     await db('tenants').where('id', tenantId).update(updateData);
+
+    await logAuditEvent({
+      tenant_id: tenant.id,
+      user_id: req.user.id,
+      action: 'SUPER_ADMIN_TENANT_UPDATED',
+      target_type: 'tenants',
+      target_id: tenant.id,
+      ip_address: req.ip,
+      details: updateData,
+    });
 
     const updatedTenant = await db('tenants as t')
       .leftJoin('users as u', 't.owner_id', 'u.id')

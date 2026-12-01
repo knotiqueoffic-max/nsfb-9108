@@ -9,8 +9,10 @@
     "migrate": "knex migrate:latest",
     "migrate:rollback": "knex migrate:rollback",
     "seed": "knex seed:run",
+    "demo:seed": "node db/runDemoSeed.js seed",
+    "demo:reset": "node db/runDemoSeed.js reset",
     "migrate:make": "knex migrate:make",
-    "test": "node test_auth_flow.js && node test_architecture_extensions.js && node test_production_requests.js && node test_work_submissions.js && node test_worker_visibility.js && node test_uploads_and_deletion.js && node test_signup_roles_and_plans.js"
+    "test": "node test_auth_flow.js && node test_architecture_extensions.js && node test_production_requests.js && node test_work_submissions.js && node test_worker_visibility.js && node test_uploads_and_deletion.js && node test_signup_roles_and_plans.js && node test_users_billing_demo.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

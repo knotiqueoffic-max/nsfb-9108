@@ -41,7 +41,7 @@ router.get('/dashboard', async (req, res) => {
     try {
       const cogs = await calculateCOGS(product.id, tid);
       cogsMap[product.id] = cogs.total_cogs || 0;
-    } catch (e) { cogsMap[product.id] = 0; }
+    } catch { cogsMap[product.id] = 0; }
   }
 
   const orders30d = await db('orders')
@@ -54,7 +54,7 @@ router.get('/dashboard', async (req, res) => {
   let revenue30d = 0, profit30d = 0;
   for (const order of orders30d) {
     if (!order.product_id) continue;
-    const qty          = parseInt(order.quantity || 0);
+    const qty          = parseInt(order.quantity || 0, 10);
     const listingPrice = order.listing_price !== null && order.listing_price !== undefined ? parseFloat(order.listing_price) : parseFloat(order.unit_price || 0);
     const sellingPrice = parseFloat(order.unit_price || 0);
     const rev          = listingPrice * qty;
@@ -74,7 +74,7 @@ router.get('/dashboard', async (req, res) => {
   for (const o of revenueByPlatformOrders) {
     const p = o.platform;
     if (!platformMap[p]) platformMap[p] = { platform: p, revenue: 0, profit: 0, orders: 0 };
-    const qty = parseInt(o.quantity || 0);
+    const qty = parseInt(o.quantity || 0, 10);
     const rev = parseFloat(o.unit_price || 0) * qty;
     const cogsVal = cogsMap[o.product_id] || 0;
     const prof = (parseFloat(o.unit_price || 0) - cogsVal) * qty;
@@ -97,11 +97,11 @@ router.get('/dashboard', async (req, res) => {
   ]);
 
   res.json({
-    order_stats:      orderStats,
-    revenue_stats:    { revenue_30d: revenue30d, orders_30d: orders30d.length, profit_30d: profit30d },
-    production_stats: productionStats,
-    low_stock_materials: parseInt(lowStockMaterials.count),
-    low_stock_goods:     parseInt(lowStockGoods.count),
+    order_stats:         orderStats,
+    revenue_stats:       { revenue_30d: revenue30d, orders_30d: orders30d.length, profit_30d: profit30d },
+    production_stats:    productionStats,
+    low_stock_materials: parseInt(lowStockMaterials.count, 10),
+    low_stock_goods:     parseInt(lowStockGoods.count, 10),
     pending_payouts:     parseFloat(pendingPayouts.total || 0).toFixed(2),
     production_trend:    productionTrend,
     revenue_by_platform: Object.values(platformMap),
@@ -109,10 +109,8 @@ router.get('/dashboard', async (req, res) => {
   });
 });
 
-// GET /api/reports/sales-by-platform
-router.get('/sales-by-platform', async (req, res) => {
-  const { start, end } = req.query;
-  let query = db('orders').where('tenant_id', req.tenant_id)
+async function getSalesByPlatformData(tid, start, end) {
+  let query = db('orders').where('tenant_id', tid)
     .where('status', 'not in', ['cancelled', 'returned'])
     .whereNotNull('product_id')
     .select(
@@ -125,12 +123,10 @@ router.get('/sales-by-platform', async (req, res) => {
     .groupBy('platform');
   if (start) query = query.where('order_date', '>=', start);
   if (end) query = query.where('order_date', '<=', end);
-  res.json(await query);
-});
+  return query;
+}
 
-// GET /api/reports/profit-margins
-router.get('/profit-margins', async (req, res) => {
-  const tid = req.tenant_id;
+async function getProfitMarginsData(tid) {
   const products = await db('products').where('tenant_id', tid).where('is_active', true).select('id', 'name', 'sku', 'standard_time_minutes');
 
   const settingsRow = await db('settings').where({ tenant_id: tid, key: 'platform_commissions' }).first();
@@ -172,14 +168,12 @@ router.get('/profit-margins', async (req, res) => {
       platform_margins: platformMargins,
     });
   }
-  res.json(result);
-});
+  return result;
+}
 
-// GET /api/reports/best-sellers
-router.get('/best-sellers', async (req, res) => {
-  const { start, end, limit = 10 } = req.query;
+async function getBestSellersData(tid, start, end, limit = 10) {
   let query = db('orders as o').join('products as p', 'o.product_id', 'p.id')
-    .where('o.tenant_id', req.tenant_id)
+    .where('o.tenant_id', tid)
     .where('o.status', 'not in', ['cancelled', 'returned'])
     .select(
       'p.id',
@@ -191,16 +185,14 @@ router.get('/best-sellers', async (req, res) => {
       db.raw('SUM(COALESCE(o.listing_price, o.unit_price) * o.quantity) as revenue'),
       db.raw('COUNT(o.id) as order_count')
     )
-    .groupBy('p.id').orderBy('units_sold', 'desc').limit(parseInt(limit));
+    .groupBy('p.id').orderBy('units_sold', 'desc').limit(parseInt(limit, 10));
   if (start) query = query.where('o.order_date', '>=', start);
   if (end) query = query.where('o.order_date', '<=', end);
-  res.json(await query);
-});
+  return query;
+}
 
-// GET /api/reports/material-usage
-router.get('/material-usage', async (req, res) => {
-  const { start, end } = req.query;
-  let peQuery = db('production_entries').where('tenant_id', req.tenant_id)
+async function getMaterialUsageData(tid, start, end) {
+  let peQuery = db('production_entries').where('tenant_id', tid)
     .select('product_id', db.raw('SUM(quantity) as total_produced')).groupBy('product_id');
   if (start) peQuery = peQuery.where('production_date', '>=', start);
   if (end) peQuery = peQuery.where('production_date', '<=', end);
@@ -212,7 +204,7 @@ router.get('/material-usage', async (req, res) => {
       .where('pb.product_id', pt.product_id)
       .select('pb.material_id', 'rm.name as material_name', 'rm.unit', 'rm.category', 'pb.quantity_per_unit');
     for (const item of bom) {
-      const mat = await db('raw_materials').where('id', item.material_id).where('tenant_id', req.tenant_id).first();
+      const mat = await db('raw_materials').where('id', item.material_id).where('tenant_id', tid).first();
       if (!mat) continue;
       const used = item.quantity_per_unit * pt.total_produced;
       const cost = used * mat.avg_cost_per_unit;
@@ -223,23 +215,23 @@ router.get('/material-usage', async (req, res) => {
           category: item.category,
           unit: item.unit,
           total_used: 0,
-          total_cost: 0
+          total_cost: 0,
         };
       }
       usageMap[item.material_id].total_used += used;
       usageMap[item.material_id].total_cost += cost;
     }
   }
-  res.json(Object.values(usageMap).map(u => ({
-    ...u, total_used: parseFloat(u.total_used.toFixed(3)), total_cost: parseFloat(u.total_cost.toFixed(2)),
-  })).sort((a, b) => b.total_cost - a.total_cost));
-});
+  return Object.values(usageMap).map(u => ({
+    ...u,
+    total_used: parseFloat(u.total_used.toFixed(3)),
+    total_cost: parseFloat(u.total_cost.toFixed(2)),
+  })).sort((a, b) => b.total_cost - a.total_cost);
+}
 
-// GET /api/reports/worker-productivity
-router.get('/worker-productivity', async (req, res) => {
-  const { start, end } = req.query;
+async function getWorkerProductivityData(tid, start, end) {
   let query = db('production_entries as pe').join('users as u', 'pe.worker_id', 'u.id')
-    .where('pe.tenant_id', req.tenant_id)
+    .where('pe.tenant_id', tid)
     .select(
       'u.id',
       'u.id as worker_id',
@@ -257,7 +249,32 @@ router.get('/worker-productivity', async (req, res) => {
     .groupBy('u.id').orderBy('total_pieces', 'desc');
   if (start) query = query.where('pe.production_date', '>=', start);
   if (end) query = query.where('pe.production_date', '<=', end);
-  res.json(await query);
+  return query;
+}
+
+// GET /api/reports/sales-by-platform
+router.get('/sales-by-platform', async (req, res) => {
+  res.json(await getSalesByPlatformData(req.tenant_id, req.query.start, req.query.end));
+});
+
+// GET /api/reports/profit-margins
+router.get('/profit-margins', async (req, res) => {
+  res.json(await getProfitMarginsData(req.tenant_id));
+});
+
+// GET /api/reports/best-sellers
+router.get('/best-sellers', async (req, res) => {
+  res.json(await getBestSellersData(req.tenant_id, req.query.start, req.query.end, req.query.limit || 10));
+});
+
+// GET /api/reports/material-usage
+router.get('/material-usage', async (req, res) => {
+  res.json(await getMaterialUsageData(req.tenant_id, req.query.start, req.query.end));
+});
+
+// GET /api/reports/worker-productivity
+router.get('/worker-productivity', async (req, res) => {
+  res.json(await getWorkerProductivityData(req.tenant_id, req.query.start, req.query.end));
 });
 
 // GET /api/reports/export/:type
@@ -274,6 +291,42 @@ router.get('/export/:type', async (req, res) => {
       if (end) q = q.where('order_date', '<=', end);
       data = await q.orderBy('order_date', 'desc');
       sheetName = 'Orders'; break;
+    }
+    case 'sales': {
+      data = await getSalesByPlatformData(tid, start, end);
+      sheetName = 'Sales By Platform'; break;
+    }
+    case 'margins': {
+      const marginRows = await getProfitMarginsData(tid);
+      data = marginRows.flatMap((m) =>
+        m.platforms.length > 0
+          ? m.platforms.map((pm) => ({
+              SKU: m.sku,
+              Product: m.name,
+              Platform: pm.platform,
+              SellingPrice: pm.selling_price,
+              CommissionPct: pm.commission_pct,
+              MaterialCost: m.material_cost,
+              LaborCost: m.labor_cost,
+              TotalCOGS: m.total_cost,
+              NetProfit: pm.profit,
+              MarginPct: pm.margin_pct,
+            }))
+          : [{ SKU: m.sku, Product: m.name, Platform: 'N/A', TotalCOGS: m.total_cost }]
+      );
+      sheetName = 'Profit Margins'; break;
+    }
+    case 'bestsellers': {
+      data = await getBestSellersData(tid, start, end, 50);
+      sheetName = 'Best Sellers'; break;
+    }
+    case 'material-usage': {
+      data = await getMaterialUsageData(tid, start, end);
+      sheetName = 'Material Usage'; break;
+    }
+    case 'worker-productivity': {
+      data = await getWorkerProductivityData(tid, start, end);
+      sheetName = 'Worker Productivity'; break;
     }
     case 'production': {
       let q = db('production_entries as pe').join('users as u', 'pe.worker_id', 'u.id').join('products as p', 'pe.product_id', 'p.id')
@@ -295,9 +348,10 @@ router.get('/export/:type', async (req, res) => {
     default: return res.status(400).json({ error: 'Unknown export type' });
   }
 
+  const rowsForSheet = data.length > 0 ? data : [{ Status: 'No records matched the selected filter' }];
   const wb = xlsx.utils.book_new();
-  const ws = xlsx.utils.json_to_sheet(data);
-  xlsx.utils.book_append_sheet(wb, ws, sheetName);
+  const ws = xlsx.utils.json_to_sheet(rowsForSheet);
+  xlsx.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
   const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename=knotique-${type}-export.xlsx`);

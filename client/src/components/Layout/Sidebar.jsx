@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth';
+import { usePlan } from '../../hooks/usePlan';
 import {
   KnotiqueMark,
   IconDashboard,
@@ -9,6 +10,7 @@ import {
   IconMaterials,
   IconOrders,
   IconWorkers,
+  IconUser,
   IconReports,
   IconPayments,
   IconExpenses,
@@ -16,6 +18,8 @@ import {
   IconBilling,
   IconSettings,
   IconShield,
+  IconTimer,
+  IconTutorials,
   IconLogout,
   IconClose,
 } from '../UI/Icons';
@@ -41,6 +45,7 @@ const navGroups = [
     items: [
       { to: '/orders', icon: IconOrders, label: 'Orders', adminOnly: true },
       { to: '/workers', icon: IconWorkers, label: 'Crocheters', managerOnly: true },
+      { to: '/users', icon: IconUser, label: 'User', managerOnly: true },
     ],
   },
   {
@@ -50,12 +55,15 @@ const navGroups = [
       { to: '/payments', icon: IconPayments, label: 'Payments', adminOnly: true },
       { to: '/expenses', icon: IconExpenses, label: 'Expenses', adminOnly: true },
       { to: '/todos', icon: IconTodos, label: 'To-Do List', adminOnly: true },
+      { to: '/timer', icon: IconTimer, label: 'Focus Timer', adminOnly: false },
+      { to: '/tutorials', icon: IconTutorials, label: 'Tutorials', adminOnly: false },
     ],
   },
   {
     title: 'Workspace',
     items: [
-      { to: '/billing', icon: IconBilling, label: 'Billing & Plan', ownerOnly: true },
+      { to: '/profile', icon: IconUser, label: 'My Profile', adminOnly: false },
+      { to: '/billing', icon: IconBilling, label: 'Billing & Plan', managerOnly: true },
       { to: '/settings', icon: IconSettings, label: 'Settings', adminOnly: true },
       { to: '/super-admin', icon: IconShield, label: 'Super Admin', superAdminOnly: true },
     ],
@@ -64,6 +72,7 @@ const navGroups = [
 
 export default function Sidebar({ onClose }) {
   const { user, logout } = useAuthStore();
+  const { plan } = usePlan();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -84,6 +93,8 @@ export default function Sidebar({ onClose }) {
     return true;
   };
 
+  const activePlanName = plan?.name || user?.plan_name || 'Starter';
+
   return (
     <aside className="flex flex-col h-full bg-[#142F28] text-white w-64 flex-shrink-0 border-r border-white/[0.08]">
       {/* Brand Header */}
@@ -102,7 +113,7 @@ export default function Sidebar({ onClose }) {
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#78947D]" />
               <p className="text-[#A8BEA9] text-[11px] font-medium truncate">
-                {user?.plan_name || 'Business'} Plan
+                {activePlanName} Plan
               </p>
             </div>
           </div>

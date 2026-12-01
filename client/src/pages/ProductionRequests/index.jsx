@@ -88,6 +88,7 @@ export default function ProductionRequests() {
   const [submissionNotes, setSubmissionNotes] = useState('');
   const [submissionQty, setSubmissionQty] = useState('');
   const [uploadConsent, setUploadConsent] = useState(false);
+  const [attachmentFiles, setAttachmentFiles] = useState([]);
   const [lightboxMedia, setLightboxMedia] = useState(null);
   const [reviewNotesMap, setReviewNotesMap] = useState({});
   const fileInputRef = useRef(null);
@@ -191,10 +192,23 @@ export default function ProductionRequests() {
 
   // Mutations
   const createMutation = useMutation({
-    mutationFn: (data) => api.post('/production-requests', data).then((r) => r.data),
+    mutationFn: async (data) => {
+      const created = await api.post('/production-requests', data).then((r) => r.data);
+      const reqId = created?.request?.id || created?.id;
+      if (reqId && attachmentFiles.length > 0) {
+        const fd = new FormData();
+        attachmentFiles.forEach((f) => fd.append('files', f));
+        await api.post(`/production-requests/${reqId}/attachments`, fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
+      return created;
+    },
     onSuccess: (data) => {
       toast.success(data?.message || 'Production request published!');
+      setAttachmentFiles([]);
       qc.invalidateQueries({ queryKey: ['production-requests'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
       setShowCreateModal(false);
     },
     onError: (err) => toast.error(err.response?.data?.error || 'Failed to create request'),
@@ -248,6 +262,10 @@ export default function ProductionRequests() {
       toast.success(data?.message || 'Review recorded!');
       qc.invalidateQueries({ queryKey: ['production-requests'] });
       qc.invalidateQueries({ queryKey: ['production-request', reviewModalRequest?.id] });
+      qc.invalidateQueries({ queryKey: ['production'] });
+      qc.invalidateQueries({ queryKey: ['stock'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
       setReviewModalRequest(null);
     },
     onError: (err) => toast.error(err.response?.data?.error || 'Failed to record review'),
@@ -287,6 +305,10 @@ export default function ProductionRequests() {
       qc.invalidateQueries({ queryKey: ['production-requests'] });
       qc.invalidateQueries({ queryKey: ['production-request', selectedRequestId] });
       qc.invalidateQueries({ queryKey: ['production-requests', 'approvals-queue'] });
+      qc.invalidateQueries({ queryKey: ['production'] });
+      qc.invalidateQueries({ queryKey: ['stock'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: (err) => toast.error(err.response?.data?.error || 'Failed to review submission'),
   });
@@ -329,7 +351,7 @@ export default function ProductionRequests() {
         actions={
           isManager && (
             <button
-              onClick={() => { resetCreate(); setShowCreateModal(true); }}
+              onClick={() => { resetCreate(); setAttachmentFiles([]); setShowCreateModal(true); }}
               className="btn-primary"
             >
               <IconPlus className="w-4 h-4" />
@@ -389,7 +411,7 @@ export default function ProductionRequests() {
               title="No production requests issued yet"
               description="Click 'Issue Production Request' to publish requirements to vendors, subvendors, or crocheters."
               action={
-                <button onClick={() => { resetCreate(); setShowCreateModal(true); }} className="btn-primary btn-sm">
+                <button onClick={() => { resetCreate(); setAttachmentFiles([]); setShowCreateModal(true); }} className="btn-primary btn-sm">
                   <IconPlus className="w-4 h-4" /> Issue Production Request
                 </button>
               }
@@ -479,8 +501,11 @@ export default function ProductionRequests() {
               {receivedRequests.map((req) => {
                 const badge = STATUS_BADGES[req.status] || { label: req.status, bg: 'bg-[#F7F6F1] text-[#7A827D] border-[#E9E5DB]' };
                 const hasMyBid = !!req.my_bid;
-                const isAwardedToMe = req.my_bid?.status === 'awarded' || (req.awarded_to_type === 'user' && String(req.awarded_to_id) === String(user?.id) && req.status === 'awarded');
-                const isAcceptedByMe = req.my_bid?.status === 'accepted' || (req.awarded_to_type === 'user' && String(req.awarded_to_id) === String(user?.id) && ['accepted', 'in_progress', 'submitted_for_review'].includes(req.status));
+                const awardedMatchesCaller =
+                  (req.awarded_to_type === 'user' && String(req.awarded_to_id) === String(user?.id)) ||
+                  (req.awarded_to_type === 'tenant' && String(req.awarded_to_id) === String(user?.tenant_id));
+                const isAwardedToMe = req.my_bid?.status === 'awarded' || (awardedMatchesCaller && req.status === 'awarded');
+                const isAcceptedByMe = req.my_bid?.status === 'accepted' || (awardedMatchesCaller && ['accepted', 'in_progress', 'submitted_for_review'].includes(req.status));
 
                 return (
                   <div key={req.id} className="card hover:shadow-card-hover transition-shadow flex flex-col justify-between">
@@ -581,6 +606,7 @@ export default function ProductionRequests() {
                               setFilePreviews([]);
                               setSubmissionNotes('');
                               setSubmissionQty('');
+                              setUploadConsent(false);
                             }}
                             className="btn-primary btn-sm w-full py-2"
                           >
@@ -998,12 +1024,12 @@ export default function ProductionRequests() {
               </div>
             </div>
 
-            {isManager && (productsData?.products?.length || 0) > 0 && (
+            {isManager && ((Array.isArray(productsData) ? productsData : (productsData?.products || [])).length > 0) && (
               <div>
                 <label className="label">Link to Catalog Product (Optional)</label>
                 <select className="select" {...regCreate('product_id')}>
                   <option value="">-- No Catalog Product Linked --</option>
-                  {productsData.products.map(p => (
+                  {(Array.isArray(productsData) ? productsData : (productsData?.products || [])).map(p => (
                     <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
                   ))}
                 </select>
@@ -1015,14 +1041,16 @@ export default function ProductionRequests() {
                 <p className="text-xs font-semibold text-[#26332F] uppercase tracking-wider">Select Target Recipients</p>
                 {selectedTargetRole === 'vendor' && isAdmin && (
                   <select multiple className="input h-24 text-xs" {...regCreate('recipient_ids')}>
-                    {(suppliersData?.suppliers || []).map(s => (
-                      <option key={s.id} value={s.id}>{s.name} ({s.contact_person || 'Vendor'})</option>
+                    {(suppliersData?.linked_suppliers || suppliersData?.suppliers || []).map(s => (
+                      <option key={s.vendor_tenant_id || s.id} value={s.vendor_tenant_id || s.id}>
+                        {s.name} ({s.category || s.contact_person || 'Vendor'})
+                      </option>
                     ))}
                   </select>
                 )}
                 {selectedTargetRole === 'subvendor' && (
                   <select multiple className="input h-24 text-xs" {...regCreate('recipient_ids')}>
-                    {(subvendorsData?.subvendors || []).map(sv => (
+                    {(Array.isArray(subvendorsData) ? subvendorsData : (subvendorsData?.subvendors || [])).map(sv => (
                       <option key={sv.id} value={sv.id}>{sv.name}</option>
                     ))}
                   </select>
@@ -1072,6 +1100,22 @@ export default function ProductionRequests() {
             <div>
               <label className="label">Required Raw Materials</label>
               <textarea rows="2" className="input text-xs" placeholder="e.g. 4-ply Cotton Yarn in Pastel Pink, 3mm Crochet Hook, 12mm Safety Eyes" {...regCreate('required_materials')} />
+            </div>
+
+            <div>
+              <label className="label">Reference Patterns / Attachments (Optional)</label>
+              <input
+                type="file"
+                multiple
+                accept="image/*,.pdf,.doc,.docx"
+                onChange={(e) => setAttachmentFiles(Array.from(e.target.files || []))}
+                className="input text-xs py-2"
+              />
+              {attachmentFiles.length > 0 && (
+                <p className="text-[11px] text-[#193C32] mt-1 font-medium">
+                  {attachmentFiles.length} file(s) ready to attach ({attachmentFiles.map((f) => f.name).join(', ')})
+                </p>
+              )}
             </div>
 
             <div className="flex gap-3 justify-end pt-3 border-t border-[#E9E5DB]">
@@ -1222,6 +1266,27 @@ export default function ProductionRequests() {
                   </div>
                 )}
               </div>
+
+              {(singleRequestData.attachments?.length || 0) > 0 && (
+                <div className="p-3.5 border border-[#E9E5DB] rounded-xl space-y-2 bg-[#FAF9F5]">
+                  <p className="font-semibold text-[#7A827D] uppercase tracking-wider text-[11px]">
+                    Reference Attachments ({singleRequestData.attachments.length})
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {singleRequestData.attachments.map((att) => (
+                      <a
+                        key={att.id}
+                        href={att.file_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E9E5DB] text-xs font-medium text-[#193C32] hover:bg-[#F3F7F3] transition-colors"
+                      >
+                        <span>{att.file_name}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Work Submissions Gallery */}
               {(singleRequestData.submissions?.length || 0) > 0 ? (

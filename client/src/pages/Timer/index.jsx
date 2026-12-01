@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { format, parseISO } from 'date-fns';
 import api from '../../api/index';
+import { useAuthStore } from '../../store/auth';
 import { PageHeader, Spinner, ModalShell } from '../../components/UI/Primitives';
 
 function playChime() {
@@ -47,6 +48,8 @@ const PRESET_MODES = [
 
 export default function Timer() {
   const qc = useQueryClient();
+  const { user } = useAuthStore();
+  const isAdmin = ['owner', 'admin', 'super_admin'].includes(user?.role);
 
   const [mode, setMode] = useState('focus');
   const [targetMinutes, setTargetMinutes] = useState(25);
@@ -77,6 +80,7 @@ export default function Timer() {
   const { data: ordersData } = useQuery({
     queryKey: ['orders-quick-list'],
     queryFn: () => api.get('/orders').then((r) => r.data),
+    enabled: isAdmin,
   });
 
   const currentSession = activeData?.session;
@@ -353,7 +357,7 @@ export default function Timer() {
                 <option value="">No linked order</option>
                 {allOrders.map((o) => (
                   <option key={o.id} value={o.id}>
-                    Order #{o.order_number} ({o.customer_name || 'Customer'})
+                    Order #{o.external_order_id || o.id} ({o.product_name || o.platform || 'Customer'})
                   </option>
                 ))}
               </select>
