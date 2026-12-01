@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
@@ -9,7 +9,7 @@ import { PageHeader, Spinner, ModalShell } from '../../components/UI/Primitives'
 import { IconAlert, IconTrash, IconUpload } from '../../components/UI/Icons';
 
 export default function Profile() {
-  const { user, setUser } = useAuthStore();
+  const { user, updateUser } = useAuthStore();
   const qc = useQueryClient();
   const fileInputRef = useRef(null);
 
@@ -32,7 +32,7 @@ export default function Profile() {
     onError: (err) => toast.error(err.response?.data?.error || 'Failed to delete account'),
   });
 
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, handleSubmit, reset, formState: { errors } } = useForm({
     defaultValues: {
       name: user?.name || '',
       phone: user?.phone || '',
@@ -40,10 +40,20 @@ export default function Profile() {
     },
   });
 
-  const { data: meData, isLoading: meLoading } = useQuery({
+  const { data: meData } = useQuery({
     queryKey: ['me'],
     queryFn: () => api.get('/auth/me').then((r) => r.data),
   });
+
+  useEffect(() => {
+    if (meData) {
+      reset({
+        name: meData.name || '',
+        phone: meData.phone || '',
+        description: meData.description || '',
+      });
+    }
+  }, [meData, reset]);
 
   const { data: portfolioItems, isLoading: portfolioLoading } = useQuery({
     queryKey: ['my-portfolio'],
@@ -54,8 +64,9 @@ export default function Profile() {
     mutationFn: (data) => api.put('/auth/profile', data).then((r) => r.data),
     onSuccess: (data) => {
       toast.success(data?.message || 'Profile updated successfully!');
-      if (data?.user) setUser(data.user);
+      if (data?.user) updateUser(data.user);
       qc.invalidateQueries({ queryKey: ['me'] });
+      qc.invalidateQueries({ queryKey: ['auth-me'] });
     },
     onError: (err) => toast.error(err.response?.data?.error || 'Failed to update profile'),
   });

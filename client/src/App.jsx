@@ -3,12 +3,14 @@ import { useAuthStore } from './store/auth'
 import Layout from './components/Layout/Layout'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
+import AcceptInvitePage from './pages/AcceptInvite'
 import Dashboard from './pages/Dashboard'
 import Materials from './pages/Materials/index'
 import Products from './pages/Products/index'
 import Production from './pages/Production/index'
 import ProductionRequests from './pages/ProductionRequests/index'
 import Workers from './pages/Workers/index'
+import UsersPage from './pages/Users/index'
 import Orders from './pages/Orders/index'
 import ReportsPage from './pages/Reports/index'
 import PaymentsPage from './pages/Payments/index'
@@ -18,12 +20,16 @@ import ExpensesPage from './pages/Expenses/index'
 import BillingPage from './pages/Billing/index'
 import SuperAdminPage from './pages/SuperAdmin/index'
 import PricingPage from './pages/Pricing'
+import ProfilePage from './pages/Profile/index'
+import TimerPage from './pages/Timer/index'
+import TutorialsPage from './pages/Tutorials/index'
 
-function ProtectedRoute({ children, adminOnly = false, managerOnly = false }) {
+function ProtectedRoute({ children, adminOnly = false, managerOnly = false, superAdminOnly = false }) {
   const { isAuthenticated, user } = useAuthStore()
   if (!isAuthenticated) return <Navigate to="/login" replace />
   const isAdmin = ['owner', 'admin', 'super_admin'].includes(user?.role)
   const isManager = ['owner', 'admin', 'vendor', 'subvendor', 'super_admin'].includes(user?.role)
+  if (superAdminOnly && user?.role !== 'super_admin') return <Navigate to="/" replace />
   if (adminOnly && !isAdmin) return <Navigate to="/" replace />
   if (managerOnly && !isManager) return <Navigate to="/" replace />
   return children
@@ -36,6 +42,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={isAuthenticated ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/signup" element={isAuthenticated ? <Navigate to="/choose-plan" replace /> : <Signup />} />
+      <Route path="/accept-invite" element={<AcceptInvitePage />} />
       <Route path="/pricing" element={<PricingPage />} />
       <Route path="/choose-plan" element={<PricingPage isPostSignup={true} />} />
       <Route path="/" element={
@@ -66,6 +73,11 @@ export default function App() {
       <Route path="/workers" element={
         <ProtectedRoute managerOnly>
           <Layout><Workers /></Layout>
+        </ProtectedRoute>
+      } />
+      <Route path="/users" element={
+        <ProtectedRoute managerOnly>
+          <Layout><UsersPage /></Layout>
         </ProtectedRoute>
       } />
       <Route path="/orders" element={
@@ -103,8 +115,23 @@ export default function App() {
           <Layout><BillingPage /></Layout>
         </ProtectedRoute>
       } />
-      <Route path="/super-admin" element={
+      <Route path="/profile" element={
         <ProtectedRoute>
+          <Layout><ProfilePage /></Layout>
+        </ProtectedRoute>
+      } />
+      <Route path="/timer" element={
+        <ProtectedRoute>
+          <Layout><TimerPage /></Layout>
+        </ProtectedRoute>
+      } />
+      <Route path="/tutorials" element={
+        <ProtectedRoute>
+          <Layout><TutorialsPage /></Layout>
+        </ProtectedRoute>
+      } />
+      <Route path="/super-admin" element={
+        <ProtectedRoute superAdminOnly>
           <Layout><SuperAdminPage /></Layout>
         </ProtectedRoute>
       } />

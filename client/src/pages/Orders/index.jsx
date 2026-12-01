@@ -614,11 +614,24 @@ export default function OrdersPage() {
     bulkMutation.mutate({ ids: [...selectedIds], action, ...extra });
   };
 
-  const openPackingSlip = (id) => {
-    if (!hasFeature('packing_slip')) {
+  const openPackingSlip = async (id) => {
+    if (!hasFeature('packing_slips') && !hasFeature('packing_slip')) {
       setShowUpgrade(true);
-    } else {
-      window.open(`/api/orders/${id}/packing-slip`, '_blank');
+      return;
+    }
+    try {
+      const response = await api.get(`/orders/${id}/packing-slip`, { responseType: 'blob' });
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `packing-slip-${id}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Failed to download packing slip PDF');
     }
   };
 

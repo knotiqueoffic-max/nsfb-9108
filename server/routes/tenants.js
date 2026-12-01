@@ -4,6 +4,44 @@ const { authenticate, ownerOnly, requireTenant, workerManagerOnly } = require('.
 const { ROLES, TENANT_TYPES, RELATIONSHIP_TYPES } = require('../constants/roles');
 const { logAuditEvent } = require('../services/audit.service');
 const { deleteUserSafely } = require('../services/user.service');
+const { isMockMode } = require('../services/razorpay.service');
+
+function computeTrialStatus(tenant) {
+  if (!tenant) return null;
+  const endsAtMs = tenant.trial_ends_at ? new Date(tenant.trial_ends_at).getTime() : null;
+  const nowMs = Date.now();
+  const isTrialing = tenant.subscription_status === 'trialing' || Boolean(endsAtMs && tenant.subscription_status !== 'active' && tenant.subscription_status !== 'canceled');
+  if (!endsAtMs || Number.isNaN(endsAtMs)) {
+    return {
+      is_trialing: isTrialing,
+      trial_ends_at: null,
+      total_days: 14,
+      days_remaining: null,
+      hours_remaining: null,
+      is_expired: false,
+      is_expiring_soon: false,
+    };
+  }
+  const diffMs = endsAtMs - nowMs;
+  const isExpired = diffMs <= 0;
+  const daysRemaining = isExpired ? 0 : Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+  const hoursRemaining = isExpired ? 0 : Math.max(0, Math.ceil(diffMs / (60 * 60 * 1000)));
+  return {
+    is_trialing: isTrialing,
+    trial_ends_at: tenant.trial_ends_at,
+    total_days: 14,
+    days_remaining: daysRemaining,
+    hours_remaining: hoursRemaining,
+    is_expired: isExpired,
+    is_expiring_soon: !isExpired && daysRemaining <= 3,
+  };
+}
+
+function safeParseFeatures(features) {
+  if (Array.isArray(features)) return features;
+  if (!features) return [];
+  try { return JSON.parse(features); } catch { return []; }
+}
 
 router.use(authenticate);
 router.use(requireTenant);
@@ -14,7 +52,11 @@ router.get('/me', async (req, res) => {
   if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
 
   const plan = await db('plans').where('id', tenant.plan_id).first();
-  res.json({ ...tenant, plan });
+  res.json({
+    ...tenant,
+    plan: plan ? { ...plan, features_list: safeParseFeatures(plan.features) } : null,
+    trial_status: computeTrialStatus(tenant),
+  });
 });
 
 // ─── PUT /api/tenants/me — update business profile ────────────────────────────
@@ -51,10 +93,10 @@ router.get('/me/usage', async (req, res) => {
   const plan = await db('plans').where('id', tenant.plan_id).first();
   if (!plan) return res.status(500).json({ error: 'Plan not found' });
 
-  const [workerCount, productCount] = await Promise.all([
+  const [workerCount, productCount, materialCount, productionCount] = await Promise.all([
     db('users')
       .where('tenant_id', req.tenant_id)
-      .where('role', 'worker')
+      .whereIn('role', [ROLES.WORKER, 'crocheter'])
       .where('is_active', true)
       .count('id as count')
       .first(),
@@ -63,15 +105,23 @@ router.get('/me/usage', async (req, res) => {
       .where('is_active', true)
       .count('id as count')
       .first(),
+    db('raw_materials')
+      .where('tenant_id', req.tenant_id)
+      .count('id as count')
+      .first(),
+    db('production_entries')
+      .where('tenant_id', req.tenant_id)
+      .count('id as count')
+      .first(),
   ]);
 
-  // Count distinct platforms used in orders (as a proxy for platform connections)
+  // Count distinct platforms used in orders
   const platforms = await db('orders')
     .where('tenant_id', req.tenant_id)
     .distinct('platform')
     .select('platform');
 
-  const planFeatures = plan.features ? JSON.parse(plan.features) : [];
+  const planFeatures = safeParseFeatures(plan.features);
 
   res.json({
     plan: {
@@ -80,15 +130,18 @@ router.get('/me/usage', async (req, res) => {
       price_monthly: plan.price_monthly,
       price_yearly:  plan.price_yearly,
       features:      planFeatures,
+      max_workers:   plan.max_workers,
+      max_products:  plan.max_products,
+      max_platforms: plan.max_platforms,
     },
     usage: {
       workers: {
-        used:      parseInt(workerCount?.count || 0),
+        used:      parseInt(workerCount?.count || 0, 10),
         limit:     plan.max_workers,
         unlimited: plan.max_workers === -1,
       },
       products: {
-        used:      parseInt(productCount?.count || 0),
+        used:      parseInt(productCount?.count || 0, 10),
         limit:     plan.max_products,
         unlimited: plan.max_products === -1,
       },
@@ -97,28 +150,49 @@ router.get('/me/usage', async (req, res) => {
         limit:     plan.max_platforms,
         unlimited: plan.max_platforms === -1,
       },
+      materials: {
+        used: parseInt(materialCount?.count || 0, 10),
+      },
+      production_entries: {
+        used: parseInt(productionCount?.count || 0, 10),
+      },
     },
     subscription: {
-      status:        tenant.subscription_status,
-      trial_ends_at: tenant.trial_ends_at,
+      status:               tenant.subscription_status,
+      trial_ends_at:        tenant.trial_ends_at,
+      billing_cycle:        tenant.billing_cycle || null,
+      plan_activated_at:    tenant.plan_activated_at || null,
+      current_period_start: tenant.current_period_start || null,
+      current_period_end:   tenant.current_period_end || null,
+      created_at:           tenant.created_at || null,
     },
+    trial_status: computeTrialStatus(tenant),
+    is_mock_mode: isMockMode && process.env.NODE_ENV !== 'production',
   });
 });
 
 // ─── GET /api/tenants/me/billing — current plan + billing info ────────────────
 router.get('/me/billing', workerManagerOnly, async (req, res) => {
   const tenant = await db('tenants').where('id', req.tenant_id).first();
-  const plan = tenant ? await db('plans').where('id', tenant.plan_id).first() : null;
+  if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+  const plan = await db('plans').where('id', tenant.plan_id).first();
   res.json({
     tenant: {
-      id:                   tenant.id,
-      name:                 tenant.name,
-      plan_id:              tenant.plan_id,
-      subscription_status:  tenant.subscription_status,
-      trial_ends_at:        tenant.trial_ends_at,
+      id:                       tenant.id,
+      name:                     tenant.name,
+      plan_id:                  tenant.plan_id,
+      subscription_status:      tenant.subscription_status,
+      trial_ends_at:            tenant.trial_ends_at,
+      billing_cycle:            tenant.billing_cycle || null,
+      plan_activated_at:        tenant.plan_activated_at || null,
+      current_period_start:     tenant.current_period_start || null,
+      current_period_end:       tenant.current_period_end || null,
       razorpay_subscription_id: tenant.razorpay_subscription_id,
+      created_at:               tenant.created_at || null,
     },
-    plan,
+    plan: plan ? { ...plan, features_list: safeParseFeatures(plan.features) } : null,
+    trial_status: computeTrialStatus(tenant),
+    is_mock_mode: isMockMode && process.env.NODE_ENV !== 'production',
   });
 });
 

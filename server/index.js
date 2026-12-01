@@ -35,8 +35,10 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // ─── Static: uploaded product photos (public catalog assets) ───────────────────
-const { PHOTOS_DIR } = require('./middleware/upload');
+const { PHOTOS_DIR, ATTACHMENTS_DIR, PORTFOLIO_DIR } = require('./middleware/upload');
 app.use('/uploads/photos', express.static(PHOTOS_DIR));
+app.use('/uploads/attachments', express.static(ATTACHMENTS_DIR));
+app.use('/uploads/portfolio', express.static(PORTFOLIO_DIR));
 
 // Legacy & direct submissions media route — redirect to authenticated API stream
 app.get('/uploads/submissions/:filename', (req, res) => {
@@ -50,6 +52,7 @@ app.use('/api/auth',       require('./routes/auth'));
 
 // Multi-tenant routes
 app.use('/api/tenants',     require('./routes/tenants'));
+app.use('/api/users',       require('./routes/users'));
 app.use('/api/invitations', require('./routes/invitations'));
 app.use('/api/suppliers',   require('./routes/suppliers'));
 app.use('/api/warehouses',  require('./routes/warehouses'));
@@ -63,6 +66,8 @@ app.use('/api/products',            require('./routes/products'));
 app.use('/api/production',          require('./routes/production'));
 app.use('/api/production-requests', require('./routes/production-requests'));
 app.use('/api/workers',             require('./routes/workers'));
+app.use('/api/work-sessions',       require('./routes/work-sessions'));
+app.use('/api/tutorials',           require('./routes/tutorials'));
 app.use('/api/orders',     require('./routes/orders'));
 app.use('/api/payouts',    require('./routes/payouts'));
 app.use('/api/reports',    require('./routes/reports'));

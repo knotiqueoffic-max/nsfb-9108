@@ -7,7 +7,7 @@ import { useAuthStore } from '../../store/auth';
 import { usePlan } from '../../hooks/usePlan';
 import UpgradePrompt from '../../components/UpgradePrompt';
 import { Spinner, PageHeader, EmptyState, ModalShell } from '../../components/UI/Primitives';
-import { IconProducts, IconPlus, IconSearch, IconEdit, IconTrash, IconClose } from '../../components/UI/Icons';
+import { IconProducts, IconPlus, IconSearch, IconEdit, IconTrash, IconClose, IconUpload } from '../../components/UI/Icons';
 
 const formatINR = (v) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(v ?? 0);
@@ -233,6 +233,9 @@ function ProductFormModal({ product, materials, onClose }) {
 
 // ─── Product Detail Modal ────────────────────────────────────────────────────
 function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
+  const qc = useQueryClient();
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
   const { data: detail, isLoading: detailLoading } = useQuery({
     queryKey: ['product', product.id],
     queryFn: () => api.get(`/products/${product.id}`).then(r => r.data),
@@ -241,6 +244,26 @@ function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
     queryKey: ['productCogs', product.id],
     queryFn: () => api.get(`/products/${product.id}/cogs`).then(r => r.data),
   });
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append('photo', file);
+      await api.post(`/products/${product.id}/photo`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['product', product.id] });
+      toast.success('Product photo updated!');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Failed to upload product photo');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const marginColor = (pct) => {
     if (pct >= 25) return 'text-[#193C32]';
@@ -252,6 +275,29 @@ function ProductDetailModal({ product, onEdit, onDelete, onClose, isAdmin }) {
     <Modal title={product.name} onClose={onClose} wide>
       {detailLoading ? <Spinner /> : (
         <div className="space-y-6">
+          {(detail?.photo_url || isAdmin) && (
+            <div className="flex flex-col sm:flex-row items-center gap-4 p-4 bg-[#FAF9F5] border border-[#E9E5DB] rounded-xl">
+              <div className="w-20 h-20 rounded-xl bg-[#EEF3F0] border border-[#DCE8DC] overflow-hidden flex items-center justify-center shrink-0">
+                {detail?.photo_url ? (
+                  <img src={detail.photo_url} alt={detail.name} className="w-full h-full object-cover" />
+                ) : (
+                  <IconProducts className="w-7 h-7 text-[#78947D]" />
+                )}
+              </div>
+              <div className="flex-1 text-center sm:text-left">
+                <p className="text-xs font-semibold text-[#26332F]">Catalog Image</p>
+                <p className="text-xs text-[#7A827D] mt-0.5">Shown on product catalog cards and production reference sheets.</p>
+              </div>
+              {isAdmin && (
+                <label className="btn-secondary btn-sm cursor-pointer shrink-0">
+                  <IconUpload className="w-3.5 h-3.5" />
+                  <span>{uploadingPhoto ? 'Uploading...' : detail?.photo_url ? 'Change Photo' : 'Upload Photo'}</span>
+                  <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} disabled={uploadingPhoto} />
+                </label>
+              )}
+            </div>
+          )}
+
           {/* Basic */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
             <div className="p-3.5 bg-[#FAF9F5] border border-[#E9E5DB] rounded-xl">
@@ -382,8 +428,12 @@ function ProductCard({ product, onClick }) {
       className="card p-5 cursor-pointer hover:shadow-card-hover hover:border-[#78947D] transition-all duration-200 group flex flex-col justify-between"
     >
       <div className="flex items-start gap-3.5">
-        <div className="w-12 h-12 rounded-xl bg-[#F3F7F3] border border-[#DCE8DC] flex items-center justify-center text-[#193C32] shrink-0 group-hover:bg-[#DCE8DC]/70 transition-colors">
-          <IconProducts className="w-5 h-5" />
+        <div className="w-12 h-12 rounded-xl bg-[#F3F7F3] border border-[#DCE8DC] flex items-center justify-center text-[#193C32] shrink-0 overflow-hidden group-hover:bg-[#DCE8DC]/70 transition-colors">
+          {product.photo_url ? (
+            <img src={product.photo_url} alt={product.name} className="w-full h-full object-cover" />
+          ) : (
+            <IconProducts className="w-5 h-5" />
+          )}
         </div>
         <div className="flex-1 min-w-0">
           <h3 className="font-semibold text-[#26332F] text-[15px] truncate">{product.name}</h3>

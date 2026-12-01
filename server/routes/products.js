@@ -11,10 +11,20 @@ router.use(authenticate);
 // GET /api/products
 router.get('/', async (req, res) => {
   const { search, category, active } = req.query;
-  let query = db('products').where('tenant_id', req.tenant_id).orderBy('name');
-  if (search) query = query.whereILike('name', `%${search}%`);
-  if (category) query = query.where('category', category);
-  if (active !== undefined) query = query.where('is_active', active === 'true');
+  let query = db('products as p')
+    .leftJoin('finished_goods_stock as fgs', function () {
+      this.on('p.id', '=', 'fgs.product_id').andOn('p.tenant_id', '=', 'fgs.tenant_id');
+    })
+    .where('p.tenant_id', req.tenant_id)
+    .orderBy('p.name')
+    .select(
+      'p.*',
+      db.raw('COALESCE(fgs.quantity, 0) as stock_quantity'),
+      db.raw('COALESCE(fgs.reorder_threshold, 0) as reorder_threshold')
+    );
+  if (search) query = query.whereRaw('LOWER(p.name) LIKE ?', [`%${search.toLowerCase()}%`]);
+  if (category) query = query.where('p.category', category);
+  if (active !== undefined) query = query.where('p.is_active', active === 'true');
   const products = await query;
   res.json(products);
 });
@@ -76,7 +86,6 @@ router.get('/:id', async (req, res) => {
 
 // GET /api/products/:id/cogs
 router.get('/:id/cogs', async (req, res) => {
-  // Verify product belongs to tenant first
   const product = await db('products')
     .where('id', req.params.id)
     .where('tenant_id', req.tenant_id)
@@ -112,7 +121,6 @@ router.get('/:id/price-suggestions', async (req, res) => {
 });
 
 async function linkOrdersToProduct(productId, sku, tenantId) {
-  // Find all orders for this tenant with matching SKU (case-insensitive) that are currently unlinked
   const orders = await db('orders')
     .where('tenant_id', tenantId)
     .whereNull('product_id')
@@ -146,7 +154,6 @@ router.post('/', adminOnly, [
 
   const { name, sku, category, description, standard_time_minutes, labor_cost_per_unit, bunch_size, bom, platforms, reorder_threshold } = req.body;
 
-  // Per-tenant SKU uniqueness check
   const existing = await db('products')
     .where('tenant_id', req.tenant_id)
     .where('sku', sku)
@@ -156,9 +163,9 @@ router.post('/', adminOnly, [
   const [id] = await db('products').insert({
     tenant_id: req.tenant_id,
     name, sku, category, description,
-    standard_time_minutes: parseInt(standard_time_minutes || 0),
+    standard_time_minutes: parseInt(standard_time_minutes || 0, 10),
     labor_cost_per_unit:   parseFloat(labor_cost_per_unit || 0),
-    bunch_size:            parseInt(bunch_size || 1),
+    bunch_size:            parseInt(bunch_size || 1, 10),
   }).returning('id');
   const productId = typeof id === 'object' ? id.id : id;
 
@@ -183,7 +190,7 @@ router.post('/', adminOnly, [
     product_id:        productId,
     tenant_id:         req.tenant_id,
     quantity:          0,
-    reorder_threshold: parseInt(reorder_threshold || 0),
+    reorder_threshold: parseInt(reorder_threshold || 0, 10),
   });
 
   await linkOrdersToProduct(productId, sku, req.tenant_id);
@@ -194,7 +201,6 @@ router.post('/', adminOnly, [
 
 // PUT /api/products/:id — admin only
 router.put('/:id', adminOnly, async (req, res) => {
-  // Verify ownership
   const product = await db('products')
     .where('id', req.params.id)
     .where('tenant_id', req.tenant_id)
@@ -208,9 +214,9 @@ router.put('/:id', adminOnly, async (req, res) => {
   if (category !== undefined) updateData.category = category;
   if (description !== undefined) updateData.description = description;
   if (sku !== undefined) updateData.sku = sku;
-  if (standard_time_minutes !== undefined) updateData.standard_time_minutes = parseInt(standard_time_minutes);
+  if (standard_time_minutes !== undefined) updateData.standard_time_minutes = parseInt(standard_time_minutes, 10);
   if (labor_cost_per_unit !== undefined) updateData.labor_cost_per_unit = parseFloat(labor_cost_per_unit);
-  if (bunch_size !== undefined) updateData.bunch_size = parseInt(bunch_size);
+  if (bunch_size !== undefined) updateData.bunch_size = parseInt(bunch_size, 10);
   if (is_active !== undefined) updateData.is_active = is_active;
 
   await db('products').where('id', req.params.id).where('tenant_id', req.tenant_id).update(updateData);
@@ -245,7 +251,7 @@ router.put('/:id', adminOnly, async (req, res) => {
   if (reorder_threshold !== undefined) {
     await db('finished_goods_stock')
       .where('product_id', req.params.id)
-      .update({ reorder_threshold: parseInt(reorder_threshold) });
+      .update({ reorder_threshold: parseInt(reorder_threshold, 10) });
   }
 
   const updated = await db('products').where('id', req.params.id).first();
@@ -282,7 +288,6 @@ router.delete('/:id', adminOnly, async (req, res) => {
     await db('products').where('id', productId).where('tenant_id', req.tenant_id).del();
     res.json({ message: 'Product deleted permanently' });
   } catch (err) {
-    // FK violation: soft-delete instead
     await db('products')
       .where('id', productId)
       .where('tenant_id', req.tenant_id)

@@ -24,16 +24,20 @@ export function formatDate(dateStr) {
   return `${day}/${month}/${year}`;
 }
 
-// Get today's date as YYYY-MM-DD
-export function today() {
-  return new Date().toISOString().split('T')[0];
+function toLocalYmd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// Get date N days ago as YYYY-MM-DD
+// Get today's local date as YYYY-MM-DD
+export function today() {
+  return toLocalYmd(new Date());
+}
+
+// Get local date N days ago as YYYY-MM-DD
 export function daysAgo(n) {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().split('T')[0];
+  return toLocalYmd(d);
 }
 
 // Capitalize first letter

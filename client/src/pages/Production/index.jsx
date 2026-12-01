@@ -5,7 +5,7 @@ import api from '../../api/index';
 import { useAuthStore } from '../../store/auth';
 import { formatCurrency, formatDate, today, daysAgo } from '../../utils/index';
 import { PageHeader, Spinner, ModalShell } from '../../components/UI/Primitives';
-import { IconDownload, IconMaterials, IconEdit, IconTrash, IconProduction } from '../../components/UI/Icons';
+import { IconDownload, IconMaterials, IconEdit, IconTrash, IconProduction, IconPlus } from '../../components/UI/Icons';
 
 // ─── Materials Used Popover ───────────────────────────────────────────────────
 function MaterialsPopover({ entryId, productId }) {
@@ -109,6 +109,7 @@ export default function Production() {
   });
   const [selectedIds, setSelectedIds] = useState([]);
   const [editingNoteEntry, setEditingNoteEntry] = useState(null);
+  const [showLogModal, setShowLogModal] = useState(false);
 
   const { data: productsData } = useQuery({
     queryKey: ['products'],
@@ -236,14 +237,26 @@ export default function Production() {
             : 'Review accepted production requests, track delivery and receiving states, and record verified payouts.'
         }
         actions={
-          <button
-            onClick={handleExportCSV}
-            disabled={entries.length === 0}
-            className="btn-secondary btn-sm"
-          >
-            <IconDownload className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
+          <div className="flex items-center gap-2">
+            {isManager && (
+              <button
+                type="button"
+                onClick={() => setShowLogModal(true)}
+                className="btn-primary btn-sm"
+              >
+                <IconPlus className="w-3.5 h-3.5" />
+                Log Production
+              </button>
+            )}
+            <button
+              onClick={handleExportCSV}
+              disabled={entries.length === 0}
+              className="btn-secondary btn-sm"
+            >
+              <IconDownload className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          </div>
         }
       />
 
@@ -539,7 +552,114 @@ export default function Production() {
       {editingNoteEntry && (
         <EditNotesModal entry={editingNoteEntry} onClose={() => setEditingNoteEntry(null)} />
       )}
+      {showLogModal && (
+        <LogProductionModal
+          workers={workers}
+          products={products}
+          onClose={() => setShowLogModal(false)}
+        />
+      )}
     </div>
+  );
+}
+
+function LogProductionModal({ workers, products, onClose }) {
+  const qc = useQueryClient();
+  const [workerId, setWorkerId] = useState(workers[0]?.id ? String(workers[0].id) : '');
+  const [productId, setProductId] = useState(products[0]?.id ? String(products[0].id) : '');
+  const [quantity, setQuantity] = useState('1');
+  const [defectCount, setDefectCount] = useState('0');
+  const [hoursWorked, setHoursWorked] = useState('');
+  const [productionDate, setProductionDate] = useState(today());
+  const [notes, setNotes] = useState('');
+
+  const createMutation = useMutation({
+    mutationFn: (payload) => api.post('/production', payload).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['production'] });
+      qc.invalidateQueries({ queryKey: ['stock'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['tenant-usage'] });
+      qc.invalidateQueries({ queryKey: ['workers'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+      toast.success('Production entry logged & finished stock updated!');
+      onClose();
+    },
+    onError: (err) => toast.error(err?.response?.data?.error || 'Failed to log production'),
+  });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!workerId || !productId) {
+      toast.error('Please select both a crocheter and a product.');
+      return;
+    }
+    createMutation.mutate({
+      worker_id: parseInt(workerId, 10),
+      product_id: parseInt(productId, 10),
+      quantity: parseInt(quantity || 1, 10),
+      defect_count: parseInt(defectCount || 0, 10),
+      hours_worked: hoursWorked ? parseFloat(hoursWorked) : undefined,
+      production_date: productionDate,
+      notes: notes.trim() || undefined,
+    });
+  };
+
+  return (
+    <ModalShell title="Log Piecework / Production Entry" onClose={onClose} maxWidth="max-w-lg">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="label">Crocheter / Worker *</label>
+          <select value={workerId} onChange={(e) => setWorkerId(e.target.value)} className="select" required>
+            <option value="">-- Select Crocheter --</option>
+            {workers.filter((w) => w.is_active !== false).map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name} ({w.wage_mode?.replace('_', ' ')} ₹{w.wage_rate})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label">Product *</label>
+          <select value={productId} onChange={(e) => setProductId(e.target.value)} className="select" required>
+            <option value="">-- Select Product --</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.sku})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div>
+            <label className="label">Quantity *</label>
+            <input type="number" min="1" required value={quantity} onChange={(e) => setQuantity(e.target.value)} className="input tabular-nums" />
+          </div>
+          <div>
+            <label className="label">Defects</label>
+            <input type="number" min="0" value={defectCount} onChange={(e) => setDefectCount(e.target.value)} className="input tabular-nums" />
+          </div>
+          <div>
+            <label className="label">Hours (if hourly)</label>
+            <input type="number" min="0" step="0.5" value={hoursWorked} onChange={(e) => setHoursWorked(e.target.value)} className="input tabular-nums" />
+          </div>
+        </div>
+        <div>
+          <label className="label">Production Date *</label>
+          <input type="date" required value={productionDate} onChange={(e) => setProductionDate(e.target.value)} className="input" />
+        </div>
+        <div>
+          <label className="label">Notes</label>
+          <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="input text-xs" placeholder="Batch notes or inspection remarks..." />
+        </div>
+        <div className="flex gap-3 pt-3 border-t border-[#E9E5DB]">
+          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancel</button>
+          <button type="submit" disabled={createMutation.isPending} className="btn-primary flex-1">
+            {createMutation.isPending ? 'Saving...' : 'Save Entry'}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
   );
 }
 
